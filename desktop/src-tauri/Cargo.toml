@@ -25,6 +25,11 @@ keyring = { version = "3", features = ["windows-native", "apple-native", "linux-
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
+# Voix (V2)
+whisper-rs = "0.16"
+cpal = "0.18"
+ureq = "3"
+sha2 = "0.10"
 
 [dev-dependencies]
 tempfile = "3"

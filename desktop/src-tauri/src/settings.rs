@@ -24,6 +24,33 @@ pub struct Settings {
     pub editor_command: String,
     pub projects: Vec<Project>,
     pub profiles: Vec<Profile>,
+    pub voice: VoiceSettings,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum VoiceMode {
+    Off,
+    PushToTalk,
+    WakeWord,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VoiceSettings {
+    pub mode: VoiceMode,
+    /// Raccourci à maintenir enfoncé pour parler (actif dans les deux modes vocaux).
+    pub push_to_talk_shortcut: String,
+    /// Identifiant du modèle Whisper (voir `voice::model::MODELS`).
+    pub model: String,
+    /// Lire les réponses à voix haute quand la question a été posée à l'oral.
+    pub speak_replies: bool,
+}
+
+impl Default for VoiceSettings {
+    fn default() -> Self {
+        Self { mode: VoiceMode::Off, push_to_talk_shortcut: "Alt+H".into(), model: "base-q5_1".into(), speak_replies: true }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -68,6 +95,7 @@ impl Default for Settings {
             editor_command: "code".into(),
             projects: Vec::new(),
             profiles: Vec::new(),
+            voice: VoiceSettings::default(),
         }
     }
 }
@@ -105,6 +133,18 @@ impl Settings {
         }
         if self.editor_command.trim().is_empty() || self.editor_command.contains(['\\', '/', '&', '|', ';']) {
             return Err("La commande de l'éditeur doit être un simple nom de programme (ex. code)".into());
+        }
+        if self.voice.mode != VoiceMode::Off {
+            let ptt = self.voice.push_to_talk_shortcut.trim();
+            if ptt.is_empty() {
+                return Err("Le raccourci pour parler ne peut pas être vide".into());
+            }
+            if ptt.eq_ignore_ascii_case(self.shortcut.trim()) {
+                return Err("Le raccourci pour parler doit être différent de celui qui affiche Hwei".into());
+            }
+            if crate::voice::model::find(&self.voice.model).is_none() {
+                return Err(format!("Modèle vocal inconnu : {}", self.voice.model));
+            }
         }
         if self.projects.len() > MAX_PROJECTS || self.profiles.len() > MAX_PROFILES {
             return Err("Trop de projets ou de profils".into());
@@ -256,6 +296,24 @@ mod tests {
         let mut settings = valid();
         settings.profiles[0].steps.push(Step::OpenProject { project: "inconnu".into() });
         assert!(settings.validate().unwrap_err().contains("projet inconnu"));
+    }
+
+    #[test]
+    fn les_anciens_reglages_sans_voix_restent_lisibles() {
+        let old: Settings = serde_json::from_str(r#"{"backendUrl":"http://127.0.0.1:8080","shortcut":"Alt+Space"}"#).unwrap();
+        assert_eq!(old.voice, VoiceSettings::default());
+    }
+
+    #[test]
+    fn le_raccourci_pour_parler_doit_differer_du_raccourci_principal() {
+        let mut settings = valid();
+        settings.voice.mode = VoiceMode::WakeWord;
+        settings.voice.push_to_talk_shortcut = "alt+space".into();
+        assert!(settings.validate().is_err());
+        settings.voice.push_to_talk_shortcut = "Alt+H".into();
+        assert!(settings.validate().is_ok());
+        settings.voice.model = "inconnu".into();
+        assert!(settings.validate().is_err());
     }
 
     #[test]
