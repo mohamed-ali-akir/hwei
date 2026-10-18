@@ -20,13 +20,30 @@ export interface Profile {
   steps: Step[];
 }
 
+export type VoiceMode = "off" | "pushToTalk" | "wakeWord";
+
+export interface VoiceSettings {
+  mode: VoiceMode;
+  pushToTalkShortcut: string;
+  model: string;
+  speakReplies: boolean;
+}
+
 export interface Settings {
   backendUrl: string;
   shortcut: string;
   editorCommand: string;
   projects: Project[];
   profiles: Profile[];
+  voice: VoiceSettings;
 }
+
+export const DEFAULT_VOICE: VoiceSettings = {
+  mode: "off",
+  pushToTalkShortcut: "Alt+H",
+  model: "base-q5_1",
+  speakReplies: true,
+};
 
 export const DEFAULT_SETTINGS: Settings = {
   backendUrl: "http://127.0.0.1:8080",
@@ -34,7 +51,21 @@ export const DEFAULT_SETTINGS: Settings = {
   editorCommand: "code",
   projects: [],
   profiles: [],
+  voice: DEFAULT_VOICE,
 };
+
+export interface VoiceModel {
+  id: string;
+  label: string;
+  size: number;
+  installed: boolean;
+}
+
+/** Événement du module vocal natif. */
+export interface VoiceEventPayload {
+  kind: "listening" | "transcribing" | "command" | "notUnderstood" | "idle" | "error";
+  text: string | null;
+}
 
 export const isTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -62,7 +93,8 @@ export async function loadSettings(): Promise<Settings> {
   if (isTauri()) {
     return invoke<Settings>("get_settings");
   }
-  return { ...DEFAULT_SETTINGS, ...readLocal<Partial<Settings>>(SETTINGS_KEY, {}) };
+  const stored = readLocal<Partial<Settings>>(SETTINGS_KEY, {});
+  return { ...DEFAULT_SETTINGS, ...stored, voice: { ...DEFAULT_VOICE, ...stored.voice } };
 }
 
 /** @throws Error avec un message lisible si les réglages sont refusés */
@@ -145,6 +177,40 @@ export async function setAutostart(enabled: boolean): Promise<void> {
   }
   const autostart = await import("@tauri-apps/plugin-autostart");
   await (enabled ? autostart.enable() : autostart.disable());
+}
+
+export async function voiceModels(): Promise<VoiceModel[]> {
+  return isTauri() ? invoke<VoiceModel[]>("voice_models") : [];
+}
+
+export async function downloadVoiceModel(id: string): Promise<void> {
+  return invoke("download_voice_model", { id });
+}
+
+/** Coupe le micro pendant que Hwei parle, pour qu'il ne s'entende pas lui-même. */
+export async function setVoiceMuted(muted: boolean): Promise<void> {
+  if (isTauri()) {
+    await invoke("voice_mute", { muted });
+  }
+}
+
+/** @returns une fonction de désabonnement */
+export async function onVoiceEvent(handler: (event: VoiceEventPayload) => void): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {};
+  }
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<VoiceEventPayload>("voice", (event) => handler(event.payload));
+}
+
+export async function onModelDownload(
+  handler: (progress: { id: string; received: number; total: number }) => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {};
+  }
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ id: string; received: number; total: number }>("voice-download", (event) => handler(event.payload));
 }
 
 /** Erreurs renvoyées par les commandes Rust (chaînes) ou JavaScript, en texte lisible. */

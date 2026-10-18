@@ -14,7 +14,7 @@ type TimelineItem =
 const FINAL_STATUSES = new Set(["EXECUTED", "FAILED", "REJECTED"]);
 
 export function ChatView() {
-  const { api, onAction, status } = useHwei();
+  const { api, onAction, status, settings, voiceCommand, consumeVoiceCommand, speak } = useHwei();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -85,14 +85,24 @@ export function ChatView() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  async function send(event?: FormEvent) {
+  // Une commande dictée (« Hey Hwei… » ou appui pour parler) part directement dans la discussion.
+  useEffect(() => {
+    if (voiceCommand && api && !sending) {
+      consumeVoiceCommand(voiceCommand.id);
+      void send(undefined, voiceCommand.text, true);
+    }
+  }, [voiceCommand, api, sending]);
+
+  async function send(event?: FormEvent, dictated?: string, spoken = false) {
     event?.preventDefault();
-    const text = input.trim();
+    const text = (dictated ?? input).trim();
     if (!api || !text || sending) {
       return;
     }
     const now = new Date().toISOString();
-    setInput("");
+    if (dictated === undefined) {
+      setInput("");
+    }
     setSending(true);
     setProgress("Hwei réfléchit…");
     setMessages((previous) => [
@@ -121,6 +131,9 @@ export function ChatView() {
               break;
             case "message":
               setMessages((previous) => [...previous, e.data]);
+              if (spoken && settings.voice.speakReplies) {
+                speak(e.data.content);
+              }
               break;
             case "error":
               setErrors((previous) => [...previous, { at: new Date().toISOString(), text: e.data.message }]);

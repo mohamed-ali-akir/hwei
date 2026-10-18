@@ -16,7 +16,7 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 function Shell() {
-  const { status, reminder, dismissReminder, retry } = useHwei();
+  const { status, reminder, dismissReminder, retry, voiceState, voiceNotice, settings } = useHwei();
   const [view, setView] = useState<View>("chat");
 
   // Sans jeton ou avec un jeton refusé, rien ne marche : on ouvre directement les réglages.
@@ -36,6 +36,17 @@ function Shell() {
             {v.label}
           </button>
         ))}
+        {settings.voice.mode !== "off" && (
+          <span className={`voice voice--${voiceState}`} role="status" aria-live="polite">
+            {voiceState === "listening"
+              ? "🎙️ Je t'écoute…"
+              : voiceState === "transcribing"
+                ? "🎙️ Je transcris…"
+                : settings.voice.mode === "wakeWord"
+                  ? "🎙️ « Hey Hwei »"
+                  : `🎙️ ${settings.voice.pushToTalkShortcut}`}
+          </span>
+        )}
         <span className={`dot dot--${status}`} title={status} />
       </nav>
 
@@ -43,6 +54,12 @@ function Shell() {
         <div className="banner" role="alert">
           Le serveur Hwei ne répond pas. Reconnexion automatique en cours…
           <button type="button" className="link" onClick={retry}>Réessayer maintenant</button>
+        </div>
+      )}
+
+      {voiceNotice && (
+        <div className="banner banner--voice" role="status">
+          {voiceNotice}
         </div>
       )}
 
