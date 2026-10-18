@@ -1,0 +1,132 @@
+:root {
+  --bg: #0f1117;
+  --panel: #171a23;
+  --text: #e8e9ee;
+  --muted: #8b90a0;
+  --accent: #8b7cf6;
+  --user: #2a2f3d;
+  --ok: #34d399;
+  --ko: #f87171;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 16px;
+  gap: 12px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.logo {
+  font-weight: 700;
+  font-size: 1.25rem;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+
+.status {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.status::before {
+  content: "●";
+  margin-right: 6px;
+}
+
+.status--on::before { color: var(--ok); }
+.status--off::before { color: var(--ko); }
+.status--unknown::before { color: var(--muted); }
+
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel);
+  border-radius: 12px;
+}
+
+.empty {
+  margin: auto;
+  color: var(--muted);
+}
+
+.bubble {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  max-width: 80%;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+.bubble--user {
+  align-self: flex-end;
+  background: var(--user);
+}
+
+.bubble--hwei {
+  align-self: flex-start;
+  border: 1px solid #2c3040;
+}
+
+.bubble--pending {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.prompt {
+  display: flex;
+  gap: 8px;
+}
+
+.prompt input {
+  flex: 1;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #2c3040;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.prompt input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.prompt button {
+  padding: 0 18px;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.prompt button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

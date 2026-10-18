@@ -1,0 +1,20 @@
+# Services locaux de Hwei. Lancement : docker compose up -d
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: hwei-postgres
+    environment:
+      POSTGRES_DB: hwei
+      POSTGRES_USER: hwei
+      POSTGRES_PASSWORD: ${HWEI_DB_PASSWORD:-hwei-dev}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - hwei-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hwei -d hwei"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  hwei-pgdata:
