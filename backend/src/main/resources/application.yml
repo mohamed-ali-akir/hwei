@@ -79,8 +79,15 @@ hwei:
         cache-read: 0.20
         cache-write: 5.00
   google:
+    # Identifiants d'un client OAuth « Application de bureau » (console.cloud.google.com).
     client-id: ${GOOGLE_CLIENT_ID:}
     client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uri: http://127.0.0.1:${server.port}/api/v1/integrations/google/callback
+    authorization-url: https://accounts.google.com/o/oauth2/v2/auth
+    token-url: https://oauth2.googleapis.com/token
+    revoke-url: https://oauth2.googleapis.com/revoke
+    calendar-api-url: https://www.googleapis.com/calendar/v3
+    gmail-api-url: https://gmail.googleapis.com/gmail/v1
   crypto:
     # Clé AES-256 en Base64 pour chiffrer les jetons OAuth en base (openssl rand -base64 32).
     key: ${HWEI_ENCRYPTION_KEY:}
