@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Appli PC de l'assistant personnel Hwei"
 authors = ["Mohamed-Ali Akir"]
 edition = "2021"
+rust-version = "1.85"
 
 [lib]
 # Le suffixe _lib évite un conflit de nom avec le binaire sous Windows.
@@ -14,6 +15,23 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2.4"
+tauri-plugin-notification = "2.7"
+tauri-plugin-autostart = "2.7"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = "2.5"
+keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
