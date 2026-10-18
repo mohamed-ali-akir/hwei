@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: hwei-backend
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+hwei:
+  cors:
+    # Vite (dev), Tauri sous Windows, Tauri sous macOS/Linux
+    allowed-origins: http://localhost:1420,http://tauri.localhost,tauri://localhost
