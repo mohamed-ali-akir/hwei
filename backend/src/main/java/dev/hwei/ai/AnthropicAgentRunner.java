@@ -88,6 +88,7 @@ public class AnthropicAgentRunner implements AgentRunner, AutoCloseable {
                 .toList();
 
         for (int iteration = 0; iteration < maxIterations; iteration++) {
+            context.calls().acquire();
             usage.ensureBudgetAvailable();
             Message response = call(agent, messages, tools);
             recordUsage(agent, context, response);

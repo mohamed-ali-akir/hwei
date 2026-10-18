@@ -209,6 +209,20 @@ class ChefAssistantIntegrationTest {
     }
 
     @Test
+    void unModeleQuiBoucleSurSesOutilsEstArreteParLePlafondDAppels() {
+        // Le chef délègue sans fin : chaque délégation relance le spécialiste, qui redélègue…
+        for (int i = 0; i < ToolContext.MAX_CALLS_PER_MESSAGE + 5; i++) {
+            anthropic.replyToolUse("toolu_" + i, i % 2 == 0 ? "ask_echo" : "repeat",
+                    i % 2 == 0 ? Map.of("instruction", "encore") : Map.of("text", "encore"));
+        }
+
+        List<SseEvent> events = api.postSse("/api/v1/chat", Map.of("message", "Boucle"));
+
+        assertThat(events).extracting(SseEvent::name).contains("error");
+        assertThat(anthropic.requests()).hasSizeLessThanOrEqualTo(ToolContext.MAX_CALLS_PER_MESSAGE);
+    }
+
+    @Test
     void leBudgetMensuelAtteintBloqueLesAppels() {
         // 250 000 tokens de sortie à 20 $/M = 5 $, au-delà du budget de test de 1 $.
         usage.record(null, "test", "claude-opus-5-5", new TokenCounts(0, 250_000, 0, 0));
