@@ -2,6 +2,7 @@ package dev.hwei.usage;
 
 import dev.hwei.common.UserFacingException;
 import dev.hwei.config.HweiProperties;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -26,11 +27,14 @@ public class UsageService {
     private final BigDecimal monthlyBudget;
     private final Map<String, HweiProperties.Ai.Price> pricing;
 
-    UsageService(LlmUsageRepository repository, Clock clock, HweiProperties properties) {
+    private final MeterRegistry metrics;
+
+    UsageService(LlmUsageRepository repository, Clock clock, HweiProperties properties, MeterRegistry metrics) {
         this.repository = repository;
         this.clock = clock;
         this.monthlyBudget = properties.ai().monthlyBudgetUsd();
         this.pricing = properties.ai().pricing();
+        this.metrics = metrics;
     }
 
     public record MonthlyUsage(BigDecimal costUsd, BigDecimal budgetUsd, long requests) {
@@ -40,6 +44,12 @@ public class UsageService {
     public BigDecimal record(UUID conversationId, String agent, String model, TokenCounts tokens) {
         BigDecimal cost = cost(model, tokens);
         repository.save(new LlmUsage(conversationId, agent, model, tokens, cost, clock.instant()));
+        // Métriques exposées sur /actuator/metrics (authentifié) : appels, tokens et coût par agent.
+        metrics.counter("hwei.ai.calls", "agent", agent, "model", model).increment();
+        metrics.counter("hwei.ai.tokens", "agent", agent, "type", "input").increment(tokens.input());
+        metrics.counter("hwei.ai.tokens", "agent", agent, "type", "output").increment(tokens.output());
+        metrics.counter("hwei.ai.tokens", "agent", agent, "type", "cache_read").increment(tokens.cacheRead());
+        metrics.counter("hwei.ai.cost.usd", "agent", agent).increment(cost.doubleValue());
         return cost;
     }
 

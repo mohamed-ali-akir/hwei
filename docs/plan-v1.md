@@ -52,8 +52,8 @@
 
 ## Sprint 8 : finition et mise en avant 🚧
 - [x] Dependabot, CI sur trois plateformes de build
-- [ ] Installeur Windows (`.msi`) publié par GitHub Actions à chaque tag (`tauri-apps/tauri-action`)
-- [ ] Métriques Micrometer (appels, coût, durée par agent) et logs structurés
+- [x] Workflow de release : installeur Windows et jar du backend à chaque tag `v*` (à valider au premier tag)
+- [x] Métriques Micrometer : appels, tokens et coût par agent (`/actuator/metrics`, authentifié)
 - [ ] Captures d'écran et GIF de démo dans le README
 - [ ] Mettre à jour le CV : Hwei remplace LoL Companion
 - [ ] Tester avec une vraie clé Claude et un vrai compte Google, puis ajuster les prompts

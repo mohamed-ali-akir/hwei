@@ -136,6 +136,8 @@ class ChefAssistantIntegrationTest {
 
         var month = usage.currentMonth();
         assertThat(month.requests()).isEqualTo(1);
+        assertThat(api.get("/actuator/metrics/hwei.ai.calls").body()).contains("\"agent\"");
+        assertThat(api.getWithoutToken("/actuator/metrics").status()).isEqualTo(401);
         // 1000 tokens en entrée à 4 $/M + 200 en sortie à 20 $/M = 0,008 $
         assertThat(month.costUsd()).isEqualByComparingTo("0.008");
     }
