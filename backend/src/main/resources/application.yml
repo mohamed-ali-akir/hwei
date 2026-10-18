@@ -1,17 +1,85 @@
 spring:
   application:
     name: hwei-backend
+  config:
+    # Le fichier .env (format CLE=valeur) est lu s'il existe, à la racine du dépôt ou dans backend/.
+    import: optional:file:../.env[.properties],optional:file:.env[.properties]
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${HWEI_DB_URL:jdbc:postgresql://localhost:5432/hwei}
+    username: ${HWEI_DB_USER:hwei}
+    password: ${HWEI_DB_PASSWORD:hwei-dev}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  mvc:
+    problemdetails:
+      enabled: true
 
 server:
-  port: 8080
+  # Par défaut, l'API n'écoute que sur la machine locale.
+  address: ${HWEI_BIND_ADDRESS:127.0.0.1}
+  port: ${HWEI_PORT:8080}
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    enabled: ${HWEI_API_DOCS:true}
+  swagger-ui:
+    enabled: ${HWEI_API_DOCS:true}
 
 hwei:
+  security:
+    api-token: ${HWEI_API_TOKEN:}
   cors:
     # Vite (dev), Tauri sous Windows, Tauri sous macOS/Linux
-    allowed-origins: http://localhost:1420,http://tauri.localhost,tauri://localhost
+    allowed-origins:
+      - http://localhost:1420
+      - http://tauri.localhost
+      - tauri://localhost
+  conversation:
+    history-size: 20
+  ai:
+    api-key: ${ANTHROPIC_API_KEY:}
+    monthly-budget-usd: ${HWEI_AI_MONTHLY_BUDGET_USD:10}
+    request-timeout: 120s
+    max-tool-iterations: 8
+    refusal-fallback: true
+    chef:
+      model: claude-opus-5-5
+      effort: medium
+      max-tokens: 16000
+    specialist:
+      model: claude-opus-5-5
+      effort: low
+      max-tokens: 16000
+    pricing:
+      # Prix en dollars par million de tokens (tarifs publics Anthropic, octobre 2026).
+      claude-opus-5-5:
+        input: 4.00
+        output: 20.00
+        cache-read: 0.20
+        cache-write: 5.00
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+  crypto:
+    # Clé AES-256 en Base64 pour chiffrer les jetons OAuth en base (openssl rand -base64 32).
+    key: ${HWEI_ENCRYPTION_KEY:}
