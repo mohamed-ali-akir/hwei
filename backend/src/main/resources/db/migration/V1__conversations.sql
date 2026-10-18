@@ -24,7 +24,7 @@ CREATE INDEX idx_message_conversation_created ON message (conversation_id, creat
 CREATE TABLE llm_usage (
     id                  BIGSERIAL PRIMARY KEY,
     conversation_id     UUID REFERENCES conversation (id) ON DELETE SET NULL,
-    agent               VARCHAR(32)  NOT NULL,
+    agent               VARCHAR(64)  NOT NULL,
     model               VARCHAR(64)  NOT NULL,
     input_tokens        BIGINT       NOT NULL,
     output_tokens       BIGINT       NOT NULL,

@@ -1,0 +1,222 @@
+package dev.hwei.ai;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.hwei.support.FakeAnthropicServer;
+import dev.hwei.support.IntegrationTest;
+import dev.hwei.support.TestApi;
+import dev.hwei.support.TestApi.SseEvent;
+import dev.hwei.usage.TokenCounts;
+import dev.hwei.usage.UsageService;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+
+@IntegrationTest
+class ChefAssistantIntegrationTest {
+
+    static final FakeAnthropicServer anthropic = new FakeAnthropicServer();
+
+    @DynamicPropertySource
+    static void ai(DynamicPropertyRegistry registry) {
+        registry.add("hwei.ai.api-key", () -> "sk-test");
+        registry.add("hwei.ai.base-url", anthropic::baseUrl);
+        registry.add("hwei.ai.monthly-budget-usd", () -> "1");
+    }
+
+    @TestConfiguration
+    static class TestSpecialist {
+
+        @Bean
+        Specialist echoSpecialist() {
+            return new Specialist() {
+                @Override
+                public String name() {
+                    return "echo";
+                }
+
+                @Override
+                public String label() {
+                    return "Écho";
+                }
+
+                @Override
+                public String purpose() {
+                    return "Répète ce qu'on lui donne.";
+                }
+
+                @Override
+                public String instructions() {
+                    return "Utilise l'outil repeat.";
+                }
+
+                @Override
+                public List<AgentTool> tools() {
+                    return List.of(new AgentTool() {
+                        @Override
+                        public String name() {
+                            return "repeat";
+                        }
+
+                        @Override
+                        public String description() {
+                            return "Répète le texte.";
+                        }
+
+                        @Override
+                        public Map<String, Object> inputSchema() {
+                            return Schemas.object(Map.of("text", Schemas.string("texte")), List.of("text"));
+                        }
+
+                        @Override
+                        public String call(ToolInput input, ToolContext context) {
+                            return "écho : " + input.requireString("text", 100);
+                        }
+                    });
+                }
+            };
+        }
+    }
+
+    @Autowired
+    Environment environment;
+
+    @Autowired
+    UsageService usage;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    TestApi api;
+
+    @BeforeEach
+    void setUp() {
+        api = new TestApi(environment);
+        anthropic.reset();
+        jdbc.update("delete from llm_usage");
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.update("delete from llm_usage");
+    }
+
+    @AfterAll
+    static void stop() {
+        anthropic.close();
+    }
+
+    @Test
+    void leChefRepondDirectementEtLeCoutEstEnregistre() {
+        anthropic.replyText("Bonjour !");
+
+        List<SseEvent> events = api.postSse("/api/v1/chat", Map.of("message", "Salut"));
+
+        assertThat(events).extracting(SseEvent::name).containsExactly("conversation", "message", "done");
+        assertThat(events.get(1).data().get("content").asString()).isEqualTo("Bonjour !");
+        assertThat(events.get(1).data().get("agent").asString()).isEqualTo("chef");
+
+        JsonNode request = anthropic.requests().getFirst();
+        assertThat(request.get("model").asString()).isEqualTo("claude-opus-5-5");
+        assertThat(request.get("cache_control").get("type").asString()).isEqualTo("ephemeral");
+        assertThat(request.get("output_config").get("effort").asString()).isEqualTo("medium");
+        assertThat(request.get("messages").get(0).get("content").asString())
+                .contains("<contexte>").contains("Maintenant :").endsWith("Salut");
+
+        var month = usage.currentMonth();
+        assertThat(month.requests()).isEqualTo(1);
+        // 1000 tokens en entrée à 4 $/M + 200 en sortie à 20 $/M = 0,008 $
+        assertThat(month.costUsd()).isEqualByComparingTo("0.008");
+    }
+
+    @Test
+    void leChefDelegueAUnSpecialisteQuiUtiliseSesOutils() {
+        anthropic
+                .replyToolUse("toolu_chef", "ask_echo", Map.of("instruction", "Répète bonjour"))
+                .replyToolUse("toolu_spec", "repeat", Map.of("text", "bonjour"))
+                .replyText("C'est répété.")
+                .replyText("L'écho a répondu : bonjour.");
+
+        List<SseEvent> events = api.postSse("/api/v1/chat", Map.of("message", "Fais répéter bonjour"));
+
+        assertThat(events).extracting(SseEvent::name).containsExactly("conversation", "progress", "message", "done");
+        assertThat(events.get(1).data().get("agent").asString()).isEqualTo("Écho");
+        assertThat(events.get(2).data().get("content").asString()).isEqualTo("L'écho a répondu : bonjour.");
+
+        List<JsonNode> requests = anthropic.requests();
+        assertThat(requests).hasSize(4);
+        // Le chef voit ses outils, triés par nom, dont la délégation.
+        assertThat(requests.get(0).get("tools").findValuesAsString("name")).contains("ask_echo");
+        // Le spécialiste ne voit que sa consigne et ses propres outils.
+        assertThat(requests.get(1).get("system").get(0).get("text").asString()).contains("« Écho »");
+        assertThat(requests.get(1).get("tools").findValuesAsString("name")).containsExactly("repeat");
+        assertThat(requests.get(1).get("output_config").get("effort").asString()).isEqualTo("low");
+        // Le résultat de l'outil revient au spécialiste dans un message utilisateur.
+        JsonNode toolResult = requests.get(2).get("messages").get(2).get("content").get(0);
+        assertThat(toolResult.get("type").asString()).isEqualTo("tool_result");
+        assertThat(toolResult.get("tool_use_id").asString()).isEqualTo("toolu_spec");
+        assertThat(toolResult.get("content").asString()).isEqualTo("écho : bonjour");
+        // La réponse du spécialiste revient au chef comme résultat de ask_echo.
+        JsonNode chefResult = requests.get(3).get("messages").get(2).get("content").get(0);
+        assertThat(chefResult.get("tool_use_id").asString()).isEqualTo("toolu_chef");
+        assertThat(chefResult.get("content").asString()).isEqualTo("C'est répété.");
+
+        assertThat(usage.currentMonth().requests()).isEqualTo(4);
+    }
+
+    @Test
+    void uneErreurDOutilEstRenvoyeeAuModelePourQuIlSAdapte() {
+        anthropic
+                .replyToolUse("toolu_chef", "ask_echo", Map.of())
+                .replyText("Il manquait la consigne, je reformule.");
+
+        List<SseEvent> events = api.postSse("/api/v1/chat", Map.of("message", "Teste"));
+
+        assertThat(events.get(1).data().get("content").asString()).contains("je reformule");
+        JsonNode result = anthropic.requests().get(1).get("messages").get(2).get("content").get(0);
+        assertThat(result.get("is_error").asBoolean()).isTrue();
+        assertThat(result.get("content").asString()).contains("instruction");
+    }
+
+    @Test
+    void unRefusEstExpliqueSansPlanter() {
+        anthropic.replyRefusal();
+
+        List<SseEvent> events = api.postSse("/api/v1/chat", Map.of("message", "Demande refusée"));
+
+        assertThat(events).extracting(SseEvent::name).containsExactly("conversation", "error", "done");
+        assertThat(events.get(1).data().get("message").asString()).contains("ne peux pas");
+    }
+
+    @Test
+    void uneIndisponibiliteDuServiceIaEstExpliquee() {
+        // Aucune réponse préparée : le faux serveur renvoie 500 (et le SDK réessaie avant d'abandonner).
+        List<SseEvent> events = api.postSse("/api/v1/chat", Map.of("message", "Allô ?"));
+
+        assertThat(events).extracting(SseEvent::name).containsExactly("conversation", "error", "done");
+        assertThat(events.get(1).data().get("message").asString()).contains("ne répond pas");
+    }
+
+    @Test
+    void leBudgetMensuelAtteintBloqueLesAppels() {
+        // 250 000 tokens de sortie à 20 $/M = 5 $, au-delà du budget de test de 1 $.
+        usage.record(null, "test", "claude-opus-5-5", new TokenCounts(0, 250_000, 0, 0));
+
+        List<SseEvent> events = api.postSse("/api/v1/chat", Map.of("message", "Encore une question"));
+
+        assertThat(events.get(1).name()).isEqualTo("error");
+        assertThat(events.get(1).data().get("message").asString()).contains("budget IA du mois");
+        assertThat(anthropic.requests()).isEmpty();
+    }
+}

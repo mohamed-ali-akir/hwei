@@ -58,6 +58,7 @@ hwei:
     history-size: 20
   ai:
     api-key: ${ANTHROPIC_API_KEY:}
+    base-url: ${ANTHROPIC_BASE_URL:}
     monthly-budget-usd: ${HWEI_AI_MONTHLY_BUDGET_USD:10}
     request-timeout: 120s
     max-tool-iterations: 8
