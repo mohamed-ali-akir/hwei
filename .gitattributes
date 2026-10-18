@@ -1,0 +1,7 @@
+# Fins de ligne normalisées en LF dans le dépôt (scripts shell compris), CRLF pour les scripts Windows.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.ico binary
+*.icns binary
