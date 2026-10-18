@@ -1,6 +1,6 @@
 # Hwei
 
-**Assistant personnel IA pour PC.** On l'appelle d'un raccourci clavier, on lui parle en langage naturel, et une équipe d'agents IA (un **chef** et des **spécialistes**) gère l'agenda, les mails, les tâches et le PC. Toute action qui touche le monde extérieur attend ta confirmation.
+**Assistant personnel IA pour PC et iPhone.** On l'appelle d'un raccourci clavier ou d'un « Hey Hwei », on lui parle en langage naturel, et une équipe d'agents IA (un **chef** et des **spécialistes**) gère l'agenda, les mails, les tâches et le PC. Toute action qui touche le monde extérieur attend ta confirmation.
 
 [![CI](https://github.com/mohamed-ali-akir/hwei/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamed-ali-akir/hwei/actions/workflows/ci.yml)
 
@@ -17,16 +17,18 @@
 | 🗂️ **Mémoire** | retient ce que tu lui confies (recherche plein texte en français) ; tout est consultable et supprimable |
 | ☀️ **Brief du matin** | agenda, tâches du jour, mails non lus, résumé IA facultatif |
 | 💶 **Coûts maîtrisés** | coût de chaque appel enregistré, budget mensuel bloquant, plafond d'appels par message |
+| 🎙️ **Voix (PC)** | « Hey Hwei » ou raccourci maintenu, transcription **locale** par Whisper (0,5 s), réponses lues à voix haute |
+| 📱 **iPhone** | appli SwiftUI sur le même serveur via Tailscale, dictée, Siri (« Demande à Hwei »), bouton Action, rappels locaux |
 
 ## Architecture
 
 ```
 Appli PC (Tauri 2 : Rust + React)  ──HTTP + SSE──►  Backend (Spring Boot 4, Java 25)  ──►  PostgreSQL
-  raccourci, zone de notification,                 agent chef → spécialistes           (Flyway)
-  liste blanche des actions PC                     tâches, mémoire, actions à confirmer
-                                                       │
-                                                       ├──► API Claude (SDK Java officiel)
-                                                       └──► Google Agenda / Gmail (OAuth 2.0 + PKCE)
+  raccourcis, voix (Whisper local),                agent chef → spécialistes           (Flyway)
+  liste blanche des actions PC          ┌───────►  tâches, mémoire, actions à confirmer
+                                        │              │
+Appli iPhone (SwiftUI) ──HTTPS Tailscale┘              ├──► API Claude (SDK Java officiel)
+  dictée, Siri, bouton Action                          └──► Google Agenda / Gmail (OAuth 2.0 + PKCE)
 ```
 
 Détails et schémas : [docs/architecture.md](docs/architecture.md) · Décisions : [docs/adr](docs/adr)
@@ -35,12 +37,13 @@ Détails et schémas : [docs/architecture.md](docs/architecture.md) · Décision
 
 | Couche | Technologies |
 |---|---|
-| Appli PC | Tauri 2 (Rust), React 19, TypeScript, Vite |
+| Appli PC | Tauri 2 (Rust), React 19, TypeScript, Vite ; voix : whisper.cpp (`whisper-rs`), cpal |
+| Appli iPhone | Swift, SwiftUI, Observation, App Intents, Speech, AVFoundation (iOS 17) |
 | Backend | Java 25, Spring Boot 4 (MVC, Data JPA, Security, Validation, Actuator), Flyway |
 | IA | API Claude via `anthropic-java`, boucle d'outils, cache de prompt |
 | Données | PostgreSQL 17 (recherche plein texte `french`) |
 | Intégrations | Google Agenda et Gmail (OAuth 2.0, PKCE, jeton chiffré AES-256-GCM) |
-| Qualité | 78 tests JUnit (PostgreSQL embarqué), 23 tests Vitest, 16 tests Rust, Clippy, GitHub Actions, Dependabot |
+| Qualité | 78 tests JUnit (PostgreSQL embarqué), 26 tests Vitest, 44 tests Rust (+ 1 scénario vocal réel), tests Swift sur Linux, Clippy, GitHub Actions, Dependabot |
 
 ## Démarrer
 
@@ -73,12 +76,17 @@ Détails et schémas : [docs/architecture.md](docs/architecture.md) · Décision
 
 4. **Google (facultatif)** : suis [docs/google.md](docs/google.md), puis clique sur « Connecter mon compte Google » dans les réglages.
 
+5. **Voix (facultatif)** : dans les réglages de l'appli PC, choisis « Hey Hwei + raccourci » et télécharge le modèle (60 Mo). Prononce « hé ouéï » ; voir [ADR 0007](docs/adr/0007-voix-locale-avec-whisper.md). Pour compiler la partie native sous Windows, il faut CMake (fourni avec Visual Studio) et libclang (`pip install libclang`, puis `LIBCLANG_PATH`).
+
+6. **iPhone (facultatif)** : suis [docs/iphone.md](docs/iphone.md) (Tailscale + SideStore, sans Mac).
+
 ## Tests
 
 ```bash
 cd backend && ./mvnw verify              # unitaires + intégration sur un vrai PostgreSQL embarqué
 cd desktop && npm test                   # front
-cd desktop/src-tauri && cargo test       # partie native
+cd desktop/src-tauri && cargo test       # partie native (dont la machine à états vocale)
+cd ios/HweiCore && swift test            # cœur de l'appli iPhone (macOS ou Linux)
 ```
 
 Les agents sont testés contre un **faux serveur Anthropic** et un **faux Google** : la vraie boucle d'outils du SDK est exercée sans aucun appel payant.
@@ -103,10 +111,13 @@ hwei/
 │       └── chat/ conversation/ events/ usage/ config/ crypto/
 ├── desktop/            appli PC
 │   ├── src/            interface React (lib/ = logique testée)
-│   └── src-tauri/      partie native Rust (réglages, secrets, actions PC)
+│   └── src-tauri/      partie native Rust (réglages, secrets, actions PC, voix)
+├── ios/                appli iPhone (projet XcodeGen)
+│   ├── HweiCore/       package Swift testable (modèles, SSE, requêtes)
+│   └── Hwei/           appli SwiftUI, Siri, dictée
 └── docs/               architecture, ADR, plan, guide Google
 ```
 
 ## Feuille de route
 
-Voir [docs/plan-v1.md](docs/plan-v1.md). Ensuite : la voix (« Hey Hwei »), puis une appli iPhone en SwiftUI sur le même backend.
+Voir [docs/plan-v1.md](docs/plan-v1.md) : V1 (assistant PC), V2 (voix) et V3 (iPhone) réalisées ; prochaines étapes listées dans le plan.

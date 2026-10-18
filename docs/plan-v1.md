@@ -2,7 +2,7 @@
 
 **Objectif de la V1** : un assistant texte sur PC, utilisé tous les jours, qui gère agenda, mails, tâches et quelques actions sur le PC, avec une équipe d'agents IA et une mémoire.
 
-**État au 19 octobre 2026** : sprints 0 à 7 réalisés, sprint 8 en cours. Ce qui reste à faire est listé plus bas.
+**État au 19 octobre 2026** : V1, V2 (voix) et V3 (iPhone) réalisées. Ce qui reste à faire correspond aux cases vides.
 
 ---
 
@@ -60,7 +60,22 @@
 
 ---
 
-## Après la V1
-- **V2, la voix** : « Hey Hwei », reconnaissance vocale et synthèse vocale
-- **V3, l'appli iPhone** (SwiftUI, installée via SideStore) branchée sur le même backend, avec le bouton Action
+## V2 : la voix ✅
+- [x] Transcription locale avec Whisper (modèle téléchargé à la demande, vérifié par SHA-256)
+- [x] « Hey Hwei » détecté dans la transcription, raccourci à maintenir pour parler
+- [x] Détection de voix économe, micro coupé pendant que Hwei parle, hallucinations filtrées
+- [x] 0,55 s par commande (encodeur limité à la durée, AVX2) : mesuré sur de vrais enregistrements
+- [x] Réponses lues à voix haute, indicateur d'écoute, réglages ([ADR 0007](adr/0007-voix-locale-avec-whisper.md))
+- [ ] Essayer avec ta vraie voix et ton micro, puis ajuster les seuils de détection si besoin
+
+## V3 : l'appli iPhone ✅ (à installer)
+- [x] Appli SwiftUI sur le même backend via Tailscale (HTTPS), jeton dans le trousseau
+- [x] Discussion en flux, cartes de confirmation, tâches, rappels en notifications locales
+- [x] Dictée en français sur l'appareil, réponses lues
+- [x] Siri (« Demande à Hwei ») et bouton Action (« Parler à Hwei »)
+- [x] IPA non signée construite par GitHub Actions pour SideStore ([guide](iphone.md))
+- [ ] L'installer via SideStore et l'essayer en vrai
+
+## Ensuite
 - **V4, de nouveaux agents** : budget, révisions BTS, maison connectée…
+- Règles proactives (« si un mail de mon tuteur arrive, préviens-moi »)
