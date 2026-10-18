@@ -62,8 +62,9 @@ public class BriefingService {
         }
     }
 
+    /** @param aiAvailable un résumé rédigé par l'IA peut être demandé */
     public record Briefing(LocalDate date, Section<CalendarClient.Event> events, Section<TaskView> tasks,
-                           Section<GmailClient.MailSummary> unreadMails, String summary) {
+                           Section<GmailClient.MailSummary> unreadMails, String summary, boolean aiAvailable) {
     }
 
     public Briefing today(boolean withSummary) {
@@ -84,7 +85,7 @@ public class BriefingService {
         if (withSummary && properties.ai().enabled()) {
             summary = summarize(now, events, taskSection, mails);
         }
-        return new Briefing(now.toLocalDate(), events, taskSection, mails, summary);
+        return new Briefing(now.toLocalDate(), events, taskSection, mails, summary, properties.ai().enabled());
     }
 
     private <T> Section<T> section(String name, Supplier<List<T>> loader) {
