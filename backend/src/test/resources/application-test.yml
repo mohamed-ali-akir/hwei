@@ -1,0 +1,12 @@
+hwei:
+  security:
+    api-token: test-token-0123456789abcdef0123456789abcdef
+  ai:
+    api-key: ""
+  crypto:
+    key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+
+logging:
+  level:
+    root: WARN
+    dev.hwei: INFO
