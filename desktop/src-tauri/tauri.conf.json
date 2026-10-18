@@ -14,15 +14,16 @@
       {
         "label": "main",
         "title": "Hwei",
-        "width": 760,
-        "height": 540,
-        "minWidth": 480,
-        "minHeight": 360,
-        "center": true
+        "width": 880,
+        "height": 640,
+        "minWidth": 560,
+        "minHeight": 420,
+        "center": true,
+        "visible": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://localhost:8080; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:*; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     }
   },
   "bundle": {
@@ -34,6 +35,12 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "shortDescription": "Assistant personnel IA",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
   }
 }
