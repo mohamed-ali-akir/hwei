@@ -1,0 +1,48 @@
+# Projet Xcode généré par XcodeGen (`xcodegen generate`) : le .xcodeproj n'est pas versionné.
+name: Hwei
+options:
+  bundleIdPrefix: dev.hwei
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  HweiCore:
+    path: HweiCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Hwei:
+    type: application
+    platform: iOS
+    sources:
+      - path: Hwei
+    dependencies:
+      - package: HweiCore
+    info:
+      path: Hwei/Info.plist
+      properties:
+        CFBundleDisplayName: Hwei
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSMicrophoneUsageDescription: Hwei écoute ta voix quand tu lui dictes une demande.
+        NSSpeechRecognitionUsageDescription: Hwei transforme ta voix en texte, sur l'iPhone quand c'est possible.
+        NSAppTransportSecurity:
+          # HTTPS via Tailscale en temps normal ; HTTP autorisé seulement sur le réseau local.
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.hwei.ios
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: true
+    scheme:
+      testTargets: []

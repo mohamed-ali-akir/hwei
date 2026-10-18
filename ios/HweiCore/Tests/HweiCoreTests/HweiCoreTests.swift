@@ -1,0 +1,114 @@
+import Foundation
+import XCTest
+@testable import HweiCore
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+final class HweiDateTests: XCTestCase {
+
+    func testLitLesDatesALaMicrosecondeDuBackend() throws {
+        let date = try XCTUnwrap(HweiDate.parse("2026-10-18T21:31:24.160301Z"))
+        let expected = try XCTUnwrap(HweiDate.parse("2026-10-18T21:31:24.160Z"))
+        XCTAssertEqual(date, expected)
+    }
+
+    func testLitLesDatesSansFractionEtAvecDecalage() throws {
+        let utc = try XCTUnwrap(HweiDate.parse("2026-10-21T16:00:00Z"))
+        let paris = try XCTUnwrap(HweiDate.parse("2026-10-21T18:00:00+02:00"))
+        XCTAssertEqual(utc, paris)
+        XCTAssertNotNil(HweiDate.parse("2026-10-21T16:00:00.5Z"))
+        XCTAssertNil(HweiDate.parse("demain"))
+    }
+
+    func testAllerRetourJSON() throws {
+        let draft = TaskDraft(title: "Réviser", dueAt: HweiDate.parse("2026-10-21T16:00:00Z"))
+        let data = try HweiDate.encoder.encode(draft)
+        let decoded = try HweiDate.decoder.decode(TaskDraft.self, from: data)
+        XCTAssertEqual(decoded, draft)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("remindAt"), "les champs vides sont omis")
+    }
+}
+
+final class SSEParserTests: XCTestCase {
+
+    private func parse(_ lines: [String]) -> [SSEMessage] {
+        var parser = SSEParser()
+        var messages = lines.compactMap { parser.feed(line: $0) }
+        if let last = parser.finish() {
+            messages.append(last)
+        }
+        return messages
+    }
+
+    func testLitDesEvenementsNommes() {
+        XCTAssertEqual(parse(["event: progress", "data: {\"a\":1}", "", "event:done", "data:{}", ""]), [
+            SSEMessage(event: "progress", data: "{\"a\":1}"),
+            SSEMessage(event: "done", data: "{}"),
+        ])
+    }
+
+    func testIgnoreLesCommentairesEtGereLesCR() {
+        XCTAssertEqual(parse([": ping", "", "data: ok\r", "\r"]), [SSEMessage(event: "message", data: "ok")])
+    }
+
+    func testJoindLesLignesDataEtEmetLeDernierEvenement() {
+        XCTAssertEqual(parse(["data: a", "data: b"]), [SSEMessage(event: "message", data: "a\nb")])
+    }
+}
+
+final class ModelsTests: XCTestCase {
+
+    func testDecodeLesEvenementsDuChat() throws {
+        let conversation = try ChatEvent.decode(event: "conversation", data: """
+            {"id":"6f1c2a8e-0000-4000-8000-000000000001","title":"Salut","createdAt":"2026-10-18T21:31:24.160301Z","updatedAt":"2026-10-18T21:31:24.160301Z"}
+            """)
+        guard case .conversation(let c) = conversation else { return XCTFail("\(conversation)") }
+        XCTAssertEqual(c.title, "Salut")
+
+        XCTAssertEqual(try ChatEvent.decode(event: "progress", data: #"{"agent":"Agenda","detail":"lecture"}"#),
+                       .progress(agent: "Agenda", detail: "lecture"))
+        XCTAssertEqual(try ChatEvent.decode(event: "error", data: #"{"message":"Budget atteint"}"#), .error("Budget atteint"))
+        XCTAssertEqual(try ChatEvent.decode(event: "done", data: "{}"), .done)
+        XCTAssertEqual(try ChatEvent.decode(event: "nouveau", data: "{}"), .unknown("nouveau"))
+    }
+
+    func testDecodeUneActionAvecUnContenuLibre() throws {
+        let event = try ChatEvent.decode(event: "action", data: """
+            {"id":"6f1c2a8e-0000-4000-8000-000000000002","conversationId":null,"kind":"mail.send","executor":"SERVER",
+             "summary":"Envoyer « Re: Planning »","payload":{"to":["tuteur@entreprise.fr"],"subject":"Re: Planning","threadId":null},
+             "status":"PENDING","result":null,"createdAt":"2026-10-18T21:31:24Z","decidedAt":null}
+            """)
+        guard case .action(let action) = event else { return XCTFail("\(event)") }
+        XCTAssertEqual(action.status, .pending)
+        XCTAssertEqual(action.payload["to"]?.text, "tuteur@entreprise.fr")
+        XCTAssertEqual(action.payload["threadId"], .null)
+        XCTAssertFalse(action.runsOnDesktop)
+    }
+}
+
+final class ErrorAndEndpointTests: XCTestCase {
+
+    func testRemonteLeMessageDuProblemDetail() {
+        let body = Data(#"{"title":"Opération impossible","detail":"L'action est déjà dans l'état EXECUTED"}"#.utf8)
+        XCTAssertEqual(HweiError.from(status: 409, body: body).message, "L'action est déjà dans l'état EXECUTED")
+        XCTAssertEqual(HweiError.from(status: 401, body: Data()).status, 401)
+        XCTAssertEqual(HweiError.from(status: 500, body: Data("oups".utf8)).message, "Le serveur Hwei a répondu 500")
+    }
+
+    func testConstruitLesRequetesAvecLeJeton() throws {
+        let base = try XCTUnwrap(URL(string: "https://pc.tailnet.ts.net/"))
+        let request = try XCTUnwrap(Endpoint.tasks(done: true).request(baseURL: base, token: "secret"))
+        XCTAssertEqual(request.url?.absoluteString, "https://pc.tailnet.ts.net/api/v1/tasks?filter=DONE")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+        XCTAssertEqual(request.httpMethod, "GET")
+    }
+
+    func testLeChatEstUneRequeteEnFluxAvecSonCorpsJSON() throws {
+        let base = try XCTUnwrap(URL(string: "https://pc.tailnet.ts.net"))
+        let request = try XCTUnwrap(Endpoint.chat(conversationId: nil, message: "Salut").request(baseURL: base, token: "t"))
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "text/event-stream")
+        let body = try XCTUnwrap(request.httpBody)
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: body) as? [String: String], ["message": "Salut"])
+    }
+}

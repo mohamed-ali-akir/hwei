@@ -1,0 +1,70 @@
+name: iOS
+
+# Ne tourne que si l'appli iPhone change : les minutes macOS sont décomptées 10 fois sur un dépôt privé.
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: HweiCore (tests sur Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: swift:6.0-jammy
+    defaults:
+      run:
+        working-directory: ios/HweiCore
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --parallel
+
+  app:
+    name: Appli iPhone (IPA non signée pour SideStore)
+    runs-on: macos-15
+    needs: core
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Génération du projet Xcode
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compilation (sans signature : SideStore re-signe l'appli)
+        run: |
+          xcodebuild -project Hwei.xcodeproj -scheme Hwei -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 || { grep -E "error:" build.log | head -60; exit 1; }
+          grep -E "warning: .*/ios/Hwei/" build.log | sort -u | head -30 || true
+          tail -3 build.log
+      - name: Emballage en .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Hwei.app Payload/
+          zip -qry Hwei.ipa Payload
+          ls -lh Hwei.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hwei-ipa
+          path: ios/Hwei.ipa
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: ios/build.log
+          retention-days: 7
