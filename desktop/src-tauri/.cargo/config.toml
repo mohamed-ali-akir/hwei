@@ -1,0 +1,10 @@
+# Options de compilation de whisper.cpp (transmises par whisper-rs-sys à CMake).
+# Jeu d'instructions x86-64-v3 explicite plutôt que « natif » : le binaire publié est rapide
+# (environ 10 fois plus qu'en mode générique) et tourne sur tout PC depuis 2015, quel que soit
+# le processeur de la machine de build.
+[env]
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
