@@ -45,6 +45,8 @@ public record HweiProperties(
 
     public record Ai(
             String apiKey,
+            /* Vide en production ; sert aux tests pour viser un faux serveur. */
+            String baseUrl,
             @NotNull @DecimalMin("0") BigDecimal monthlyBudgetUsd,
             @NotNull Duration requestTimeout,
             @Min(1) @Max(32) int maxToolIterations,

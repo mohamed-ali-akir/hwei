@@ -1,0 +1,102 @@
+package dev.hwei.ai;
+
+import dev.hwei.assistant.Assistant;
+import dev.hwei.assistant.ProgressListener;
+import dev.hwei.config.HweiProperties;
+import dev.hwei.conversation.ChatMessage;
+import java.time.Clock;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * L'agent chef : il répond lui-même ou délègue à ses spécialistes, chacun exposé comme un outil
+ * {@code ask_<nom>}. Un spécialiste ne voit que la consigne du chef, pas toute la conversation :
+ * son contexte reste petit, donc rapide et peu coûteux.
+ */
+public class ChefAssistant implements Assistant {
+
+    static final String AGENT = "chef";
+    private static final Logger log = LoggerFactory.getLogger(ChefAssistant.class);
+
+    private final AgentRunner runner;
+    private final Clock clock;
+    private final MemoryContext memory;
+    private final AgentDefinition chef;
+
+    public ChefAssistant(AgentRunner runner, List<Specialist> specialists, List<AgentTool> chefTools,
+                         MemoryContext memory, HweiProperties.Ai config, Clock clock) {
+        this.runner = runner;
+        this.clock = clock;
+        this.memory = memory;
+        List<AgentTool> tools = new ArrayList<>(chefTools);
+        for (Specialist specialist : specialists) {
+            var definition = new AgentDefinition(AGENT + ">" + specialist.name(), Prompts.specialist(specialist),
+                    specialist.tools(), config.specialist());
+            tools.add(new DelegationTool(specialist, definition));
+        }
+        this.chef = new AgentDefinition(AGENT, Prompts.chef(specialists), tools, config.chef());
+    }
+
+    @Override
+    public Reply respond(Request request, ProgressListener progress) {
+        List<Turn> history = request.history().stream()
+                .map(h -> new Turn(h.role() == ChatMessage.Role.USER ? Turn.Role.USER : Turn.Role.ASSISTANT, h.content()))
+                .toList();
+        String memories = "";
+        try {
+            memories = memory.relevantMemories(request.message());
+        } catch (RuntimeException e) {
+            // La mémoire est un bonus : on répond quand même sans elle.
+            log.warn("Impossible de charger les souvenirs", e);
+        }
+        String input = Prompts.withContext(ZonedDateTime.now(clock), memories, request.message());
+        String text = runner.run(chef, history, input, new ToolContext(request.conversationId(), progress));
+        return new Reply(text, AGENT);
+    }
+
+    AgentDefinition definition() {
+        return chef;
+    }
+
+    /** Outil du chef qui fait travailler un spécialiste sur une consigne. */
+    private final class DelegationTool implements AgentTool {
+
+        private final Specialist specialist;
+        private final AgentDefinition definition;
+
+        DelegationTool(Specialist specialist, AgentDefinition definition) {
+            this.specialist = specialist;
+            this.definition = definition;
+        }
+
+        @Override
+        public String name() {
+            return "ask_" + specialist.name();
+        }
+
+        @Override
+        public String description() {
+            return "Délègue à l'agent " + specialist.label() + ". " + specialist.purpose()
+                    + " Donne une consigne complète et autonome : il ne voit pas la conversation.";
+        }
+
+        @Override
+        public Map<String, Object> inputSchema() {
+            return Schemas.object(Map.of("instruction", Schemas.string(
+                    "La tâche à réaliser, avec toutes les précisions utiles (dates, noms, contraintes)")),
+                    List.of("instruction"));
+        }
+
+        @Override
+        public String call(ToolInput input, ToolContext context) {
+            String instruction = input.requireString("instruction", 4000);
+            context.progress().onProgress(specialist.label(), instruction);
+            String withDate = Prompts.withContext(ZonedDateTime.now(clock), "", instruction);
+            return runner.run(definition, List.of(), withDate, context);
+        }
+    }
+}
