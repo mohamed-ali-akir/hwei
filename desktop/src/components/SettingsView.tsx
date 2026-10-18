@@ -1,6 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useHwei } from "../hooks/useHwei";
-import { errorMessage, getAutostart, isTauri, openUrl, setAutostart, type Profile, type Project, type Settings } from "../lib/platform";
+import {
+  downloadVoiceModel,
+  errorMessage,
+  getAutostart,
+  isTauri,
+  onModelDownload,
+  openUrl,
+  setAutostart,
+  voiceModels,
+  type Profile,
+  type Project,
+  type Settings,
+  type VoiceMode,
+  type VoiceModel,
+} from "../lib/platform";
 import type { GoogleStatus, MonthlyUsage } from "../lib/types";
 
 const STATUS_TEXT = {
@@ -32,6 +46,32 @@ export function SettingsView() {
   const [usage, setUsage] = useState<MonthlyUsage | null>(null);
   const [autostart, setAutostartState] = useState<boolean | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [models, setModels] = useState<VoiceModel[]>([]);
+  const [download, setDownload] = useState<{ id: string; percent: number } | null>(null);
+
+  useEffect(() => {
+    voiceModels().then(setModels, () => setModels([]));
+    let stop = () => {};
+    let disposed = false;
+    void onModelDownload(({ id, received, total }) =>
+      setDownload({ id, percent: Math.round((received / Math.max(total, 1)) * 100) }),
+    ).then((unlisten) => (disposed ? unlisten() : (stop = unlisten)));
+    return () => {
+      disposed = true;
+      stop();
+    };
+  }, []);
+
+  async function installModel(id: string) {
+    setDownload({ id, percent: 0 });
+    await attempt(async () => {
+      await downloadVoiceModel(id);
+      setModels(await voiceModels());
+    }, "Modèle vocal installé.");
+    setDownload(null);
+  }
+
+  const selectedModel = models.find((m) => m.id === draft.voice.model);
 
   useEffect(() => setDraft(settings), [settings]);
 
@@ -181,6 +221,61 @@ export function SettingsView() {
             }} />
             Lancer Hwei au démarrage de Windows
           </label>
+        )}
+
+        <h3>Voix</h3>
+        {!isTauri() ? (
+          <p className="muted small">La voix n'est disponible que dans l'appli Hwei.</p>
+        ) : (
+          <>
+            <p className="muted small">
+              Tout est transcrit sur ton PC par Whisper : aucun son n'est envoyé sur Internet.
+              Dis « Hey Hwei » (prononcé « hé ouéï »), puis ta demande, ou maintiens le raccourci pendant que tu parles.
+            </p>
+            <div className="grid-2">
+              <label>
+                Mode
+                <select value={draft.voice.mode}
+                  onChange={(e) => setDraft({ ...draft, voice: { ...draft.voice, mode: e.target.value as VoiceMode } })}>
+                  <option value="off">Désactivée</option>
+                  <option value="pushToTalk">Raccourci seulement (appuyer pour parler)</option>
+                  <option value="wakeWord">« Hey Hwei » + raccourci</option>
+                </select>
+              </label>
+              <label>
+                Raccourci à maintenir pour parler
+                <input value={draft.voice.pushToTalkShortcut} placeholder="Alt+H"
+                  onChange={(e) => setDraft({ ...draft, voice: { ...draft.voice, pushToTalkShortcut: e.target.value } })} />
+              </label>
+              <label>
+                Modèle de reconnaissance
+                <select value={draft.voice.model}
+                  onChange={(e) => setDraft({ ...draft, voice: { ...draft.voice, model: e.target.value } })}>
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>{m.label}{m.installed ? " ✓" : ""}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="row">
+                {selectedModel && !selectedModel.installed && (
+                  <button type="button" disabled={download !== null} onClick={() => void installModel(selectedModel.id)}>
+                    Télécharger le modèle ({Math.round(selectedModel.size / 1_000_000)} Mo)
+                  </button>
+                )}
+                {selectedModel?.installed && <span className="muted small">Modèle installé</span>}
+              </div>
+            </div>
+            {download && (
+              <div className="progress-bar" role="progressbar" aria-valuenow={download.percent} aria-valuemin={0} aria-valuemax={100}>
+                <div style={{ width: `${download.percent}%` }} />
+              </div>
+            )}
+            <label className="checkbox">
+              <input type="checkbox" checked={draft.voice.speakReplies}
+                onChange={(e) => setDraft({ ...draft, voice: { ...draft.voice, speakReplies: e.target.checked } })} />
+              Lire les réponses à voix haute quand je parle à Hwei
+            </label>
+          </>
         )}
 
         <h3>Projets que Hwei peut ouvrir</h3>

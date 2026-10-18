@@ -205,6 +205,40 @@ h3 {
   margin-right: 12px;
 }
 
+.voice {
+  margin-left: auto;
+  margin-right: 10px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.voice--listening,
+.voice--transcribing {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.voice + .dot {
+  margin-left: 0;
+}
+
+.banner--voice {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+}
+
+.progress-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+
+.progress-bar > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+
 .dot {
   margin-left: auto;
   width: 10px;

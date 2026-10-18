@@ -2,10 +2,29 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { HweiApi } from "../lib/api";
 import { DesktopActionRunner } from "../lib/desktopActions";
 import { connectEvents } from "../lib/events";
-import { executePcAction, isTauri, loadSettings, loadToken, notify, saveSettings, saveToken, type Settings } from "../lib/platform";
+import {
+  executePcAction,
+  isTauri,
+  loadSettings,
+  loadToken,
+  notify,
+  onVoiceEvent,
+  saveSettings,
+  saveToken,
+  setVoiceMuted,
+  type Settings,
+} from "../lib/platform";
+import { createSpeaker } from "../lib/speech";
 import type { PendingAction, Task } from "../lib/types";
 
 export type ConnectionStatus = "loading" | "needs-token" | "offline" | "unauthorized" | "online";
+
+export type VoiceState = "idle" | "listening" | "transcribing";
+
+export interface VoiceCommand {
+  id: number;
+  text: string;
+}
 
 type ActionListener = (action: PendingAction) => void;
 
@@ -21,6 +40,14 @@ interface HweiContext {
   /** Dernier rappel reçu, pour l'afficher dans l'interface. */
   reminder: Task | null;
   dismissReminder: () => void;
+  voiceState: VoiceState;
+  /** Message bref du module vocal (« pas compris », erreur de micro…). */
+  voiceNotice: string | null;
+  /** Commande dictée, en attente d'envoi par la discussion. */
+  voiceCommand: VoiceCommand | null;
+  consumeVoiceCommand: (id: number) => void;
+  /** Lit une réponse à voix haute (micro coupé pendant la lecture). */
+  speak: (text: string) => void;
 }
 
 const Context = createContext<HweiContext | null>(null);
@@ -32,6 +59,63 @@ export function HweiProvider({ children }: { children: ReactNode }) {
   const [reminder, setReminder] = useState<Task | null>(null);
   const [attempt, setAttempt] = useState(0);
   const listeners = useRef(new Set<ActionListener>());
+  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [voiceCommand, setVoiceCommand] = useState<VoiceCommand | null>(null);
+  const nextCommandId = useRef(1);
+  const speaker = useMemo(() => createSpeaker((speaking) => void setVoiceMuted(speaking)), []);
+
+  // Les messages du module vocal (« pas compris »…) disparaissent d'eux-mêmes.
+  useEffect(() => {
+    if (!voiceNotice) {
+      return;
+    }
+    const timer = setTimeout(() => setVoiceNotice(null), 6_000);
+    return () => clearTimeout(timer);
+  }, [voiceNotice]);
+
+  useEffect(() => {
+    let unlisten = () => {};
+    let disposed = false;
+    void onVoiceEvent((event) => {
+      switch (event.kind) {
+        case "listening":
+          setVoiceState("listening");
+          setVoiceNotice(null);
+          break;
+        case "transcribing":
+          setVoiceState("transcribing");
+          break;
+        case "command":
+          setVoiceState("idle");
+          setVoiceNotice(null);
+          setVoiceCommand({ id: nextCommandId.current++, text: event.text ?? "" });
+          break;
+        case "notUnderstood":
+          setVoiceState("idle");
+          setVoiceNotice("Je n'ai pas compris, tu peux répéter ?");
+          break;
+        case "idle":
+          setVoiceState("idle");
+          break;
+        case "error":
+          setVoiceState("idle");
+          setVoiceNotice(event.text ?? "Erreur du module vocal");
+          break;
+      }
+    }).then((stop) => {
+      if (disposed) {
+        stop();
+      } else {
+        unlisten = stop;
+      }
+    });
+    return () => {
+      disposed = true;
+      unlisten();
+      speaker.cancel();
+    };
+  }, [speaker]);
 
   useEffect(() => {
     void Promise.all([loadSettings(), loadToken()]).then(([loadedSettings, loadedToken]) => {
@@ -141,6 +225,11 @@ export function HweiProvider({ children }: { children: ReactNode }) {
         onAction,
         reminder,
         dismissReminder: () => setReminder(null),
+        voiceState,
+        voiceNotice,
+        voiceCommand,
+        consumeVoiceCommand: (id) => setVoiceCommand((current) => (current?.id === id ? null : current)),
+        speak: (text) => void speaker.speak(text),
       }}
     >
       {children}
