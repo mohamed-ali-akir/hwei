@@ -1,22 +1,31 @@
-//! Appli PC de Hwei : fenêtre de chat, raccourci global, icône dans la zone de notification
-//! et exécution locale des actions PC confirmées.
+//! Appli PC de Hwei : fenêtre de chat, raccourcis globaux, icône dans la zone de notification,
+//! exécution locale des actions PC confirmées et voix (« Hey Hwei », appuyer pour parler).
 
 mod actions;
 mod secrets;
 mod settings;
+mod voice;
 
-use settings::Settings;
+use serde::Serialize;
+use settings::{Settings, VoiceMode};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
+use voice::listener::{Mode, VoiceEvent};
 
 struct AppState {
     config_dir: PathBuf,
+    models_dir: PathBuf,
     settings: Mutex<Settings>,
+    /// Raccourcis actuellement enregistrés : (afficher Hwei, appuyer pour parler).
+    shortcuts: Mutex<(Option<Shortcut>, Option<Shortcut>)>,
+    voice: voice::Voice,
+    downloading: AtomicBool,
 }
 
 const MAIN_WINDOW: &str = "main";
@@ -41,15 +50,62 @@ fn toggle_main_window(app: &AppHandle) {
     }
 }
 
-fn register_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
-    let parsed: Shortcut = shortcut
-        .parse()
-        .map_err(|e| format!("Raccourci invalide « {shortcut} » : {e}"))?;
+fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
+    text.parse().map_err(|e| format!("Raccourci invalide « {text} » : {e}"))
+}
+
+/// Enregistre les raccourcis demandés ; en cas d'échec, rien n'est modifié côté appli.
+fn register_shortcuts(app: &AppHandle, settings: &Settings) -> Result<(Option<Shortcut>, Option<Shortcut>), String> {
+    let main = parse_shortcut(&settings.shortcut)?;
+    let ptt = if settings.voice.mode == VoiceMode::Off {
+        None
+    } else {
+        Some(parse_shortcut(&settings.voice.push_to_talk_shortcut)?)
+    };
     let manager = app.global_shortcut();
     manager.unregister_all().map_err(|e| e.to_string())?;
     manager
-        .register(parsed)
-        .map_err(|e| format!("Raccourci « {shortcut} » indisponible (déjà utilisé par une autre appli ?) : {e}"))
+        .register(main)
+        .map_err(|e| format!("Raccourci « {} » indisponible (déjà utilisé par une autre appli ?) : {e}", settings.shortcut))?;
+    if let Some(ptt) = ptt {
+        manager.register(ptt).map_err(|e| {
+            format!("Raccourci « {} » indisponible : {e}", settings.voice.push_to_talk_shortcut)
+        })?;
+    }
+    Ok((Some(main), ptt))
+}
+
+fn voice_mode(mode: VoiceMode) -> Mode {
+    match mode {
+        VoiceMode::Off => Mode::Off,
+        VoiceMode::PushToTalk => Mode::PushToTalk,
+        VoiceMode::WakeWord => Mode::WakeWord,
+    }
+}
+
+fn configure_voice(state: &AppState, settings: &Settings) {
+    let model = voice::model::find(&settings.voice.model).unwrap_or(&voice::model::MODELS[0]);
+    state.voice.configure(voice_mode(settings.voice.mode), voice::model::path(&state.models_dir, model));
+}
+
+/// Événement envoyé à l'interface (`listen("voice", …)` côté JavaScript).
+#[derive(Clone, Serialize)]
+struct VoicePayload {
+    kind: &'static str,
+    text: Option<String>,
+}
+
+impl From<VoiceEvent> for VoicePayload {
+    fn from(event: VoiceEvent) -> Self {
+        match event {
+            VoiceEvent::Listening => Self { kind: "listening", text: None },
+            VoiceEvent::Transcribing => Self { kind: "transcribing", text: None },
+            VoiceEvent::Command(text) => Self { kind: "command", text: Some(text) },
+            VoiceEvent::NotUnderstood => Self { kind: "notUnderstood", text: None },
+            VoiceEvent::Idle => Self { kind: "idle", text: None },
+            VoiceEvent::Error(text) => Self { kind: "error", text: Some(text) },
+        }
+    }
 }
 
 #[tauri::command]
@@ -60,15 +116,26 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
 #[tauri::command]
 fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
     settings.validate()?;
-    let previous_shortcut = state.settings.lock().expect("verrou des réglages").shortcut.clone();
-    if settings.shortcut != previous_shortcut {
-        if let Err(error) = register_shortcut(&app, &settings.shortcut) {
-            // On garde l'ancien raccourci plutôt que de laisser l'utilisateur sans aucun.
-            let _ = register_shortcut(&app, &previous_shortcut);
-            return Err(error);
+    let previous = state.settings.lock().expect("verrou des réglages").clone();
+    let shortcuts_changed = settings.shortcut != previous.shortcut
+        || settings.voice.mode != previous.voice.mode
+        || settings.voice.push_to_talk_shortcut != previous.voice.push_to_talk_shortcut;
+    if shortcuts_changed {
+        match register_shortcuts(&app, &settings) {
+            Ok(registered) => *state.shortcuts.lock().expect("verrou des raccourcis") = registered,
+            Err(error) => {
+                // On remet les anciens raccourcis plutôt que de laisser l'utilisateur sans aucun.
+                if let Ok(restored) = register_shortcuts(&app, &previous) {
+                    *state.shortcuts.lock().expect("verrou des raccourcis") = restored;
+                }
+                return Err(error);
+            }
         }
     }
     settings::save(&state.config_dir, &settings)?;
+    if settings.voice != previous.voice {
+        configure_voice(&state, &settings);
+    }
     *state.settings.lock().expect("verrou des réglages") = settings.clone();
     Ok(settings)
 }
@@ -107,6 +174,71 @@ fn execute_pc_action(
     actions::execute(&settings, &kind, &payload, &launcher)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VoiceModelView {
+    id: &'static str,
+    label: &'static str,
+    size: u64,
+    installed: bool,
+}
+
+#[tauri::command]
+fn voice_models(state: State<'_, AppState>) -> Vec<VoiceModelView> {
+    voice::model::MODELS
+        .iter()
+        .map(|m| VoiceModelView {
+            id: m.id,
+            label: m.label,
+            size: m.size,
+            installed: voice::model::is_installed(&state.models_dir, m),
+        })
+        .collect()
+}
+
+#[derive(Clone, Serialize)]
+struct DownloadProgress {
+    id: &'static str,
+    received: u64,
+    total: u64,
+}
+
+/// Télécharge un modèle Whisper (vérifié par SHA-256) sans bloquer l'interface.
+#[tauri::command]
+async fn download_voice_model(app: AppHandle, id: String) -> Result<(), String> {
+    let model = voice::model::find(&id).ok_or_else(|| format!("Modèle inconnu : {id}"))?;
+    let state = app.state::<AppState>();
+    if state.downloading.swap(true, Ordering::SeqCst) {
+        return Err("Un téléchargement est déjà en cours".into());
+    }
+    let dir = state.models_dir.clone();
+    let emitter = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let mut last_percent = u64::MAX;
+        voice::model::download(&dir, model, &mut |received, total| {
+            let percent = received * 100 / total.max(1);
+            if percent != last_percent {
+                last_percent = percent;
+                let _ = emitter.emit("voice-download", DownloadProgress { id: model.id, received, total });
+            }
+        })
+    })
+    .await
+    .map_err(|e| format!("Téléchargement interrompu : {e}"))?;
+    state.downloading.store(false, Ordering::SeqCst);
+    result?;
+    // Le modèle vient d'arriver : la voix peut démarrer si elle était déjà activée.
+    let settings = state.settings.lock().expect("verrou des réglages").clone();
+    configure_voice(&state, &settings);
+    Ok(())
+}
+
+/// L'interface signale qu'elle lit une réponse à voix haute : le micro est ignoré pendant ce temps.
+#[tauri::command]
+fn voice_mute(state: State<'_, AppState>, muted: bool) {
+    state.voice.mute(muted);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -120,8 +252,12 @@ pub fn run() {
         ))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
+                .with_handler(|app, shortcut, event| {
+                    let Some(state) = app.try_state::<AppState>() else { return };
+                    let (main, ptt) = *state.shortcuts.lock().expect("verrou des raccourcis");
+                    if Some(*shortcut) == ptt {
+                        state.voice.push_to_talk(event.state() == ShortcutState::Pressed);
+                    } else if Some(*shortcut) == main && event.state() == ShortcutState::Pressed {
                         toggle_main_window(app);
                     }
                 })
@@ -129,11 +265,30 @@ pub fn run() {
         )
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
+            let models_dir = app.path().app_data_dir()?.join("models");
             let loaded = settings::load(&config_dir);
-            if let Err(error) = register_shortcut(app.handle(), &loaded.shortcut) {
-                eprintln!("{error}");
+
+            let handle = app.handle().clone();
+            let voice = voice::Voice::start(move |event| {
+                if matches!(event, VoiceEvent::Command(_) | VoiceEvent::Listening) {
+                    show_main_window(&handle);
+                }
+                let _ = handle.emit("voice", VoicePayload::from(event));
+            });
+            app.manage(AppState {
+                config_dir,
+                models_dir,
+                settings: Mutex::new(loaded.clone()),
+                shortcuts: Mutex::new((None, None)),
+                voice,
+                downloading: AtomicBool::new(false),
+            });
+            let state = app.state::<AppState>();
+            match register_shortcuts(app.handle(), &loaded) {
+                Ok(registered) => *state.shortcuts.lock().expect("verrou des raccourcis") = registered,
+                Err(error) => eprintln!("{error}"),
             }
-            app.manage(AppState { config_dir, settings: Mutex::new(loaded) });
+            configure_voice(&state, &loaded);
 
             let show = MenuItem::with_id(app, "show", "Afficher Hwei", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quitter Hwei", true, None::<&str>)?;
@@ -164,7 +319,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Fermer la fenêtre la cache seulement : Hwei continue de tourner pour les rappels.
+            // Fermer la fenêtre la cache seulement : Hwei continue de tourner pour les rappels et la voix.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == MAIN_WINDOW {
                     let _ = window.hide();
@@ -178,7 +333,10 @@ pub fn run() {
             get_api_token,
             set_api_token,
             open_url,
-            execute_pc_action
+            execute_pc_action,
+            voice_models,
+            download_voice_model,
+            voice_mute
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Hwei");
