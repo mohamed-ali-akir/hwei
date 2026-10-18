@@ -20,3 +20,12 @@ desktop/src-tauri/gen/
 *.iml
 .DS_Store
 Thumbs.db
+
+# iOS (projet généré par XcodeGen, artefacts de build)
+ios/Hwei.xcodeproj/
+ios/Hwei/Info.plist
+ios/build/
+ios/Payload/
+ios/*.ipa
+ios/HweiCore/.build/
+ios/HweiCore/.swiftpm/
