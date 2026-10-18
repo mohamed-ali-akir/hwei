@@ -160,12 +160,35 @@ pub fn clean_transcript(text: &str) -> String {
             _ => {}
         }
     }
-    let trimmed = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = collapse_repetitions(&out.split_whitespace().collect::<Vec<_>>().join(" "));
     let normalized = wake::normalize(&trimmed);
     if normalized.is_empty() || HALLUCINATIONS.contains(&normalized.as_str()) {
         return String::new();
     }
     trimmed
+}
+
+/// Whisper répète parfois la même phrase sur un audio court : on ne garde qu'un exemplaire.
+fn collapse_repetitions(text: &str) -> String {
+    let mut sentences: Vec<&str> = Vec::new();
+    let mut start = 0;
+    for (index, c) in text.char_indices() {
+        if matches!(c, '.' | '?' | '!') {
+            let end = index + c.len_utf8();
+            sentences.push(text[start..end].trim());
+            start = end;
+        }
+    }
+    if start < text.len() && !text[start..].trim().is_empty() {
+        sentences.push(text[start..].trim());
+    }
+    let mut kept: Vec<&str> = Vec::new();
+    for sentence in sentences {
+        if kept.last().is_none_or(|last| wake::normalize(last) != wake::normalize(sentence)) {
+            kept.push(sentence);
+        }
+    }
+    kept.join(" ")
 }
 
 #[cfg(test)]
@@ -277,5 +300,7 @@ mod tests {
         assert_eq!(clean_transcript("Sous-titres réalisés par la communauté d'Amara.org"), "");
         assert_eq!(clean_transcript(" Merci. "), "");
         assert_eq!(clean_transcript("Merci pour le résumé"), "Merci pour le résumé");
+        assert_eq!(clean_transcript("Qu'est-ce que j'ai demain ? Qu'est-ce que j'ai demain ?"), "Qu'est-ce que j'ai demain ?");
+        assert_eq!(clean_transcript("Oui. Non. Oui."), "Oui. Non. Oui.");
     }
 }

@@ -1,14 +1,29 @@
 //! Reconnaissance du mot d'activation « Hey Hwei » dans un texte transcrit par Whisper.
 //!
-//! « Hwei » n'est pas un mot français : Whisper l'écrit de plusieurs façons (« Hey way », « Et houé »…).
-//! On normalise le texte puis on cherche une salutation suivie d'une variante connue du nom.
-//! Exiger la salutation évite les faux déclenchements sur des mots courants comme « oui » ou « way ».
+//! « Hwei » n'est pas un mot français : Whisper l'écrit de multiples façons (« Hey way », « Hé houé »,
+//! « Hey, Wui »…). Plutôt qu'une liste figée, on reconnaît la forme sonore du nom : un « h » muet
+//! facultatif, un son [w] (« w », « ou », « u »), puis une à trois voyelles.
+//! Exiger une salutation juste avant évite les faux déclenchements, et « oui » est exclu :
+//! « eh oui » est bien trop courant en français.
 
 const GREETINGS: &[&str] = &["hey", "he", "hei", "eh", "e", "et", "hay", "ok", "okay", "salut", "dis"];
-const NAMES: &[&str] = &[
-    "hwei", "hwey", "hway", "huey", "hoey", "way", "wei", "wey", "whey", "ouai", "oue", "houe", "houee", "ouei",
-    "oway", "hue",
-];
+const NOT_NAMES: &[&str] = &["oui", "ou", "u", "wa"];
+
+/// Un mot qui « sonne » comme Hwei : h? + (w | ou | u) + 1 à 3 voyelles.
+fn sounds_like_name(word: &str) -> bool {
+    if NOT_NAMES.contains(&word) {
+        return false;
+    }
+    let word = word.strip_prefix('h').unwrap_or(word);
+    let rest = if let Some(rest) = word.strip_prefix("ou") {
+        rest
+    } else if let Some(rest) = word.strip_prefix('w').or_else(|| word.strip_prefix('u')) {
+        rest
+    } else {
+        return false;
+    };
+    (1..=3).contains(&rest.len()) && rest.chars().all(|c| "aeiouy".contains(c))
+}
 
 /// Minuscules, sans accents ni ponctuation, espaces simples.
 pub fn normalize(text: &str) -> String {
@@ -48,7 +63,7 @@ pub fn detect(text: &str) -> Wake {
         let rest = &words[start..];
         let name_at = if rest.first().is_some_and(|w| *w == "hwei" || *w == "hwey") {
             Some(0)
-        } else if rest.len() >= 2 && GREETINGS.contains(&rest[0]) && NAMES.contains(&rest[1]) {
+        } else if rest.len() >= 2 && GREETINGS.contains(&rest[0]) && sounds_like_name(rest[1]) {
             Some(1)
         } else {
             None
@@ -90,7 +105,7 @@ mod tests {
 
     #[test]
     fn les_variantes_transcrites_par_whisper_sont_reconnues() {
-        for text in ["Hey Hwei !", "Hé, Hwei.", "Hey way", "Et houé ?", "Hey Wei", "hwei"] {
+        for text in ["Hey Hwei !", "Hé, Hwei.", "Hey way", "Et houé ?", "Hey Wei", "hwei", "Hey, Wui.", "Hé houi"] {
             assert_eq!(detect(text), Wake::Alone, "{text}");
         }
     }
@@ -111,6 +126,10 @@ mod tests {
             "Il faut trouver la bonne way pour le faire",
             "Je vais au cinéma ce soir",
             "On se voit lundi, hey",
+            "Eh oui, c'est ça",
+            "Et ou alors demain ?",
+            "Hey, what's up",
+            "Hui-hui.",
             "",
         ] {
             assert_eq!(detect(text), Wake::None, "{text}");
