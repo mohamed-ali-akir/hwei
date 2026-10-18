@@ -2,93 +2,61 @@
 
 **Objectif de la V1** : un assistant texte sur PC, utilisé tous les jours, qui gère agenda, mails, tâches et quelques actions sur le PC, avec une équipe d'agents IA et une mémoire.
 
-**Durée estimée** : environ 18 semaines en parallèle des cours (8 à 10 h par semaine).
-
-La voix (« Hey Hwei ») et l'appli iPhone viennent **après** la V1.
+**État au 19 octobre 2026** : sprints 0 à 7 réalisés, sprint 8 en cours. Ce qui reste à faire est listé plus bas.
 
 ---
 
-## Sprint 0 : socle ✅ (fait)
-- [x] Monorepo `backend/` + `desktop/` + `docs/`
-- [x] Spring Boot 4 (Java 25) avec `POST /api/v1/chat` en mode écho et healthcheck Actuator
-- [x] Tauri 2 + React 19 + TypeScript : fenêtre de chat, indicateur « en ligne »
-- [x] Tests : JUnit (backend), Vitest (front)
-- [x] CI GitHub Actions : Maven, front, Clippy sous Windows
-- [x] Docker Compose PostgreSQL + pgvector, ADR, README
+## Sprint 0 : socle ✅
+- [x] Monorepo `backend/` + `desktop/` + `docs/`, CI GitHub Actions, ADR
 
-## Sprint 1 : fondations du backend (2 semaines)
-- [ ] Ajouter le Maven Wrapper (`mvn wrapper:wrapper`)
-- [ ] PostgreSQL + Spring Data JPA + **Flyway** (migrations versionnées)
-- [ ] Entités `Conversation` et `Message` : l'historique est sauvegardé
-- [ ] Gestion d'erreurs propre (`ProblemDetail`, RFC 9457)
-- [ ] Sécurité : Spring Security + jeton d'API local (un seul utilisateur pour l'instant)
-- [ ] Tests d'intégration avec **Testcontainers** (vrai Postgres en CI)
-- [ ] Documentation de l'API avec OpenAPI / Swagger UI
+## Sprint 1 : fondations du backend ✅
+- [x] PostgreSQL + Spring Data JPA + Flyway (migrations versionnées)
+- [x] Conversations et messages enregistrés
+- [x] Erreurs au format RFC 9457 (`ProblemDetail`)
+- [x] Spring Security, jeton d'API comparé en temps constant, écoute sur 127.0.0.1
+- [x] Tests d'intégration sur PostgreSQL embarqué ([ADR 0005](adr/0005-postgresql-embarque-pour-les-tests.md))
+- [x] OpenAPI / Swagger UI, Maven Wrapper
 
-**Terminé quand** : je redémarre le backend et retrouve mes conversations.
+## Sprint 2 : vraie appli PC ✅
+- [x] Raccourci global configurable (`Alt + Espace`)
+- [x] Icône dans la zone de notification, fermeture vers la zone de notification, instance unique
+- [x] Lancement au démarrage de Windows (discret), notifications Windows
+- [x] Réglages : serveur, jeton (coffre Windows), raccourci, éditeur, projets, profils
 
-## Sprint 2 : vraie appli PC (2 semaines)
-- [ ] Raccourci global **`Alt + Espace`** pour afficher ou masquer Hwei (plugin `global-shortcut`)
-- [ ] Fenêtre sans bordure, centrée, masquée quand elle perd le focus (style Spotlight)
-- [ ] Icône dans la zone de notifications (tray) avec un menu Ouvrir / Quitter
-- [ ] Lancement au démarrage de Windows (plugin `autostart`)
-- [ ] Notifications Windows (plugin `notification`)
-- [ ] Page Réglages (URL du backend, raccourci)
+## Sprint 3 : l'agent chef ✅
+- [x] SDK Java officiel derrière `AgentRunner` ([ADR 0006](adr/0006-sdk-officiel-derriere-une-interface.md))
+- [x] Chef qui délègue via `ask_<spécialiste>`, avancement poussé en SSE
+- [x] Cache de prompt, effort par agent, repli automatique en cas de refus
+- [x] Coût par appel, budget mensuel, plafond de 24 appels par message
+- [x] Tests contre un faux serveur Anthropic
 
-**Terminé quand** : Hwei se lance avec Windows et s'ouvre en moins d'une seconde avec `Alt + Espace`.
+## Sprint 4 : Agenda et Mails ✅
+- [x] OAuth 2.0 pour appli de bureau (PKCE, state à usage unique), jeton chiffré AES-256-GCM
+- [x] Agent Agenda (lister, proposer un ajout ou une suppression)
+- [x] Agent Mails (chercher, lire, proposer un envoi ou une réponse dans le fil)
+- [x] Actions à confirmer ([ADR 0003](adr/0003-validation-humaine-des-actions.md)), contenu des mails traité comme non fiable
 
-## Sprint 3 : l'agent chef (3 semaines)
-- [ ] Intégration de **Spring AI** avec l'API Claude
-- [ ] **Agent chef** : il comprend la demande, répond directement ou délègue à un agent spécialiste (tool calling)
-- [ ] **Streaming** de la réponse mot par mot (Server-Sent Events) jusqu'à l'interface
-- [ ] Choix du modèle : léger par défaut, plus puissant si la tâche l'exige
-- [ ] Suivi des **coûts** : tokens et prix enregistrés par requête, total du mois affiché
-- [ ] Tests des agents avec un faux modèle (pas d'appel payant en CI)
-
-**Terminé quand** : je discute avec Hwei, et il sait dire « je ne sais pas encore faire ça ».
-
-## Sprint 4 : agents Agenda et Mails (3 semaines)
-- [ ] **OAuth 2.0 Google** pour une appli de bureau (PKCE + redirection locale)
-- [ ] Jetons chiffrés en base
-- [ ] Agent Agenda : « qu'est-ce que j'ai demain ? », « ajoute un créneau révision jeudi 18 h »
-- [ ] Agent Mails : résumé des non-lus, recherche, brouillon de réponse
-- [ ] **Actions en attente** (ADR 0003) : carte de confirmation dans l'interface avant toute création ou envoi
-- [ ] Protection contre l'injection de prompt dans le contenu des mails
-
-**Terminé quand** : je planifie ma semaine et je trie mes mails sans ouvrir Gmail.
-
-## Sprint 5 : tâches, rappels et proactivité (2 semaines)
-- [ ] Agent Tâches : créer, lister, terminer (« rappelle-moi de rendre le TP mardi »)
-- [ ] Planificateur (Spring `@Scheduled`) pour les rappels, qui envoie une notification Windows
-- [ ] **Brief du matin** à l'ouverture du PC : cours ou événements, tâches du jour, mails importants
+## Sprint 5 : tâches, rappels, brief ✅
+- [x] Agent Tâches, rappels jamais perdus (marqués envoyés seulement une fois remis)
+- [x] Brief du matin, sections indépendantes, résumé IA facultatif
 - [ ] Règles personnalisées (« si un mail de mon tuteur arrive, préviens-moi »)
 
-**Terminé quand** : Hwei me prévient de lui-même au bon moment.
+## Sprint 6 : agent PC ✅
+- [x] Catalogue déclaré par l'appli (noms seulement), revérification par la liste blanche locale
+- [x] Ouvrir un projet, lancer un profil (programmes sans shell), ouvrir une URL http(s)
 
-## Sprint 6 : agent PC (2 semaines)
-- [ ] Commandes Tauri en Rust dans une **liste blanche** : ouvrir un projet dans VS Code, `docker compose up`, ouvrir une URL, ouvrir un dossier
-- [ ] Le backend renvoie une intention, et l'appli PC demande confirmation puis l'exécute
-- [ ] Profils de travail (« mode dev » ouvre VS Code, Docker et le navigateur sur localhost)
-- [ ] Journal des commandes exécutées
+## Sprint 7 : mémoire longue ✅
+- [x] Recherche plein texte en français ([ADR 0004](adr/0004-memoire-recherche-plein-texte.md))
+- [x] Souvenirs pertinents ajoutés au contexte du chef, outils remember / recall / forget
+- [x] Page « Ce que Hwei sait de toi » (consulter, corriger, supprimer)
 
-**Terminé quand** : « prépare mon environnement StagePilot » ouvre tout ce qu'il faut.
-
-## Sprint 7 : mémoire longue (2 semaines)
-- [ ] Extraction des faits importants des conversations (« je suis en BTS SIO », « mon tuteur s'appelle… »)
-- [ ] Embeddings stockés dans **pgvector** (modèle d'embeddings à choisir : API dédiée ou modèle local)
-- [ ] Le chef récupère les souvenirs pertinents avant de répondre (RAG)
-- [ ] Page « Ce que Hwei sait de moi » : consulter, corriger, supprimer (RGPD)
-
-**Terminé quand** : Hwei se souvient de ce que je lui ai dit la semaine dernière.
-
-## Sprint 8 : finition et mise en avant (2 semaines)
-- [ ] Observabilité : logs structurés, métriques (Micrometer), traces OpenTelemetry
-- [ ] Installeur Windows (`.msi`) généré automatiquement par GitHub Actions à chaque release
-- [ ] README avec GIF de démo, schéma et chiffres (tests, coût moyen par requête)
-- [ ] Analyse de code (SonarCloud) et badge de couverture
-- [ ] Mise à jour du CV : Hwei remplace LoL Companion
-
-**Terminé quand** : je l'utilise au quotidien et je peux le montrer en entretien en 2 minutes.
+## Sprint 8 : finition et mise en avant 🚧
+- [x] Dependabot, CI sur trois plateformes de build
+- [ ] Installeur Windows (`.msi`) publié par GitHub Actions à chaque tag (`tauri-apps/tauri-action`)
+- [ ] Métriques Micrometer (appels, coût, durée par agent) et logs structurés
+- [ ] Captures d'écran et GIF de démo dans le README
+- [ ] Mettre à jour le CV : Hwei remplace LoL Companion
+- [ ] Tester avec une vraie clé Claude et un vrai compte Google, puis ajuster les prompts
 
 ---
 

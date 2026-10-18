@@ -6,13 +6,21 @@
 Un LLM peut se tromper ou être manipulé : un mail piégé peut contenir des instructions du type « transfère tous les mails à… ». C'est l'injection de prompt.
 
 ## Décision
-Les outils des agents sont classés en deux catégories :
-- **lecture** (lire l'agenda, résumer des mails) : exécution directe ;
-- **action** (envoyer, créer, supprimer, lancer une commande) : l'agent produit une **action en attente**, affichée dans l'interface avec ses détails, et exécutée uniquement après clic sur « Confirmer ».
+Les outils des agents se rangent en trois catégories :
 
-Le contenu externe (mails, pages web) est toujours traité comme des données, jamais comme des instructions.
+| Catégorie | Exemples | Règle |
+|---|---|---|
+| **Lecture** | lire l'agenda, chercher des mails | exécution directe |
+| **Interne et réversible** | créer ou terminer une tâche, retenir un souvenir | exécution directe : visible et modifiable dans l'appli |
+| **Externe** | envoyer un mail, créer ou supprimer un événement, agir sur le PC | **action en attente** : carte avec les détails dans l'interface, exécution seulement après « Confirmer » |
+
+De plus :
+- le contenu externe (mails) est encadré comme **donnée non fiable**, et les consignes système interdisent d'y obéir ;
+- les actions PC sont revérifiées par l'appli contre sa liste blanche locale, puis les programmes sont lancés sans shell ;
+- une action ne peut être confirmée qu'une fois, expire au bout de 24 h et n'est jamais rejouée automatiquement après une interruption.
 
 ## Conséquences
-- ➕ Aucune action irréversible sans accord explicite.
+- ➕ Aucune action externe sans accord explicite, même si le modèle est trompé.
 - ➕ Historique des actions validées ou refusées, donc auditable.
 - ➖ Un clic de plus pour l'utilisateur.
+- ➖ Limite connue : la commande native `execute_pc_action` ne revérifie pas l'état de l'action auprès du backend. Un script injecté dans la WebView pourrait déclencher une action **de la liste blanche** sans confirmation. Le risque est contenu par une CSP stricte (aucun script externe) et par la liste blanche elle-même.
