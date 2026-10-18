@@ -1,13 +1,16 @@
-# Services locaux de Hwei. Lancement : docker compose up -d
+# Base de données de Hwei. Lancement : docker compose up -d
+# (Sans Docker : cd backend && ./mvnw spring-boot:test-run -Dspring-boot.test-run.main-class=dev.hwei.LocalHweiApplication)
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: postgres:17-alpine
     container_name: hwei-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_DB: hwei
       POSTGRES_USER: hwei
       POSTGRES_PASSWORD: ${HWEI_DB_PASSWORD:-hwei-dev}
     ports:
+      # Exposée uniquement sur la machine locale.
       - "127.0.0.1:5432:5432"
     volumes:
       - hwei-pgdata:/var/lib/postgresql/data

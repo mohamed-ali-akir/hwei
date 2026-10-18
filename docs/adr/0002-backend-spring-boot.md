@@ -11,5 +11,5 @@ Un **backend Spring Boot (Java 25)** expose une API REST et porte toute la logiq
 ## Conséquences
 - ➕ Un seul endroit pour la logique, la mémoire et les clés API, qui ne sont jamais embarquées dans un client.
 - ➕ Le planificateur tourne même quand l'appli PC est fermée.
-- ➕ Spring AI fournit le tool calling, le RAG et l'intégration de Claude.
+- ➕ L'écosystème Spring (sécurité, données, planification, supervision) couvre tous les besoins transverses.
 - ➖ Un service de plus à lancer et à déployer.
