@@ -41,9 +41,18 @@ public class EventHub {
 
     @EventListener
     public void on(HweiEvent event) {
+        broadcast(event);
+    }
+
+    /** @return le nombre d'applis qui ont bien reçu l'événement */
+    public int broadcast(HweiEvent event) {
+        int delivered = 0;
         for (SseEmitter emitter : emitters) {
-            send(emitter, SseEmitter.event().name(event.type()).data(event.data(), MediaType.APPLICATION_JSON));
+            if (send(emitter, SseEmitter.event().name(event.type()).data(event.data(), MediaType.APPLICATION_JSON))) {
+                delivered++;
+            }
         }
+        return delivered;
     }
 
     /** Commentaire SSE régulier pour que les proxys et le client ne coupent pas une connexion silencieuse. */
@@ -54,19 +63,21 @@ public class EventHub {
         }
     }
 
-    int subscriberCount() {
+    public int subscriberCount() {
         return emitters.size();
     }
 
-    private void send(SseEmitter emitter, SseEmitter.SseEventBuilder event) {
+    private boolean send(SseEmitter emitter, SseEmitter.SseEventBuilder event) {
         try {
             synchronized (emitter) {
                 emitter.send(event);
             }
+            return true;
         } catch (IOException | IllegalStateException e) {
             log.debug("Client SSE déconnecté : {}", e.getMessage());
             emitters.remove(emitter);
             emitter.completeWithError(e);
+            return false;
         }
     }
 }
