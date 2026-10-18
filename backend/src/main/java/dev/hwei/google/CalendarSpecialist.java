@@ -238,7 +238,8 @@ class CalendarSpecialist {
                 boolean allDay = input.optionalBoolean("all_day", false);
                 LocalDateTime start = allDay
                         ? input.optionalDate("start").map(LocalDate::atStartOfDay)
-                                .or(() -> input.optionalDateTime("start", zone())).orElseThrow()
+                                .or(() -> input.optionalDateTime("start", zone()))
+                                .orElseThrow(() -> new ToolException("« start » est obligatoire"))
                         : input.optionalDateTime("start", zone())
                                 .orElseThrow(() -> new ToolException("« start » est obligatoire"));
                 LocalDateTime end = allDay
