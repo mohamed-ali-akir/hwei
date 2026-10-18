@@ -77,7 +77,16 @@ public record HweiProperties(
         }
     }
 
-    public record Google(String clientId, String clientSecret) {
+    public record Google(
+            String clientId,
+            String clientSecret,
+            @NotBlank String redirectUri,
+            @NotBlank String authorizationUrl,
+            @NotBlank String tokenUrl,
+            @NotBlank String revokeUrl,
+            @NotBlank String calendarApiUrl,
+            @NotBlank String gmailApiUrl
+    ) {
 
         public boolean enabled() {
             return clientId != null && !clientId.isBlank() && clientSecret != null && !clientSecret.isBlank();
