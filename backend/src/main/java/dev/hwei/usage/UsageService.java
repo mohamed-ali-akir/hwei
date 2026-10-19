@@ -42,7 +42,16 @@ public class UsageService {
 
     @Transactional
     public BigDecimal record(UUID conversationId, String agent, String model, TokenCounts tokens) {
-        BigDecimal cost = cost(model, tokens);
+        return record(conversationId, agent, model, tokens, cost(model, tokens));
+    }
+
+    /** Pour un modèle local (Ollama) : les tokens sont suivis, le coût est nul. */
+    @Transactional
+    public BigDecimal recordFree(UUID conversationId, String agent, String model, TokenCounts tokens) {
+        return record(conversationId, agent, model, tokens, BigDecimal.ZERO);
+    }
+
+    private BigDecimal record(UUID conversationId, String agent, String model, TokenCounts tokens, BigDecimal cost) {
         repository.save(new LlmUsage(conversationId, agent, model, tokens, cost, clock.instant()));
         // Métriques exposées sur /actuator/metrics (authentifié) : appels, tokens et coût par agent.
         metrics.counter("hwei.ai.calls", "agent", agent, "model", model).increment();

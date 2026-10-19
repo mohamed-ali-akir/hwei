@@ -51,7 +51,6 @@ public class AnthropicAgentRunner implements AgentRunner, AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(AnthropicAgentRunner.class);
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {
     };
-    static final int MAX_TOOL_RESULT_CHARS = 50_000;
     static final String FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
     private final AnthropicClient client;
@@ -150,23 +149,13 @@ public class AnthropicAgentRunner implements AgentRunner, AutoCloseable {
                 continue;
             }
             ToolUseBlock use = block.asToolUse();
-            ToolResultBlockParam.Builder result = ToolResultBlockParam.builder().toolUseId(use.id());
-            AgentTool tool = tools.get(use.name());
-            if (tool == null) {
-                result.content("Outil inconnu : " + use.name()).isError(true);
-            } else {
-                try {
-                    Map<String, Object> input = use._input().convert(MAP);
-                    String output = tool.call(new ToolInput(input), context);
-                    result.content(truncate(output));
-                } catch (ToolException e) {
-                    result.content(e.getMessage()).isError(true);
-                } catch (UserFacingException e) {
-                    throw e;
-                } catch (RuntimeException e) {
-                    log.error("L'outil {} de l'agent {} a échoué", use.name(), agentName, e);
-                    result.content("Erreur interne de l'outil. Ne réessaie pas ; explique-le à l'utilisateur.").isError(true);
-                }
+            Map<String, Object> input = use._input().convert(MAP);
+            ToolCalls.Result outcome = ToolCalls.execute(use.name(), input == null ? Map.of() : input, tools, context, agentName);
+            ToolResultBlockParam.Builder result = ToolResultBlockParam.builder()
+                    .toolUseId(use.id())
+                    .content(outcome.content());
+            if (outcome.error()) {
+                result.isError(true);
             }
             results.add(ContentBlockParam.ofToolResult(result.build()));
         }
@@ -186,15 +175,6 @@ public class AnthropicAgentRunner implements AgentRunner, AutoCloseable {
                 .map(textBlock -> textBlock.text())
                 .collect(Collectors.joining("\n"))
                 .strip();
-    }
-
-    private static String truncate(String output) {
-        if (output == null) {
-            return "";
-        }
-        return output.length() <= MAX_TOOL_RESULT_CHARS
-                ? output
-                : output.substring(0, MAX_TOOL_RESULT_CHARS) + "\n[… résultat tronqué]";
     }
 
     @SuppressWarnings("unchecked")

@@ -2,6 +2,8 @@ hwei:
   security:
     api-token: test-token-0123456789abcdef0123456789abcdef
   ai:
+    # Par défaut, les tests tournent sans IA (mode dégradé) ; chaque test d'agent choisit son moteur.
+    provider: anthropic
     api-key: ""
   crypto:
     key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
