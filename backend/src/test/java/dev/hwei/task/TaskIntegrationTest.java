@@ -100,6 +100,17 @@ class TaskIntegrationTest {
     }
 
     @Test
+    void unDelaiRelatifEstCalculeParLeServeurEtNonParLeModele() {
+        var tool = specialist.tools().stream().filter(t -> t.name().equals("create_task")).findFirst().orElseThrow();
+        Instant before = clock.instant();
+
+        tool.call(new ToolInput(Map.of("title", "Boire de l'eau", "remind_in_minutes", 10)), ToolContext.background());
+
+        Instant remindAt = tasks.list(TaskService.Filter.OPEN, 10).getFirst().remindAt();
+        assertThat(remindAt).isBetween(before.plusSeconds(599), clock.instant().plusSeconds(601));
+    }
+
+    @Test
     void lAgentRefuseUnRappelDansLePasse() {
         var tool = specialist.tools().stream().filter(t -> t.name().equals("create_task")).findFirst().orElseThrow();
 

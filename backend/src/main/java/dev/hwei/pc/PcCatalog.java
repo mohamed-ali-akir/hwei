@@ -23,11 +23,11 @@ public class PcCatalog {
 
         static final Snapshot EMPTY = new Snapshot(List.of(), List.of(), null);
 
-        Optional<Project> project(String name) {
+        public Optional<Project> project(String name) {
             return projects.stream().filter(p -> p.name().equalsIgnoreCase(name)).findFirst();
         }
 
-        Optional<Profile> profile(String name) {
+        public Optional<Profile> profile(String name) {
             return profiles.stream().filter(p -> p.name().equalsIgnoreCase(name)).findFirst();
         }
     }

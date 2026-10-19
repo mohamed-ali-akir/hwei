@@ -30,8 +30,8 @@ class MailSpecialist {
 
     @Bean
     @Order(30)
-    Specialist mailAgent(GmailClient gmail, ActionService actions) {
-        return new Agent(gmail, actions);
+    Specialist mailAgent(GmailClient gmail, ActionService actions, GoogleAuthService google) {
+        return new Agent(gmail, actions, google);
     }
 
     @Bean
@@ -73,10 +73,17 @@ class MailSpecialist {
 
         private final GmailClient gmail;
         private final ActionService actions;
+        private final GoogleAuthService google;
 
-        Agent(GmailClient gmail, ActionService actions) {
+        Agent(GmailClient gmail, ActionService actions, GoogleAuthService google) {
             this.gmail = gmail;
             this.actions = actions;
+            this.google = google;
+        }
+
+        @Override
+        public boolean available() {
+            return google.status().connected();
         }
 
         @Override

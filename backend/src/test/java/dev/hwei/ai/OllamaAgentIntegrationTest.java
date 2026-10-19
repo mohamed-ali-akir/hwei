@@ -20,7 +20,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 
-/** Le moteur Ollama, avec les vrais agents de Hwei (chef + spécialiste Tâches) et un faux serveur Ollama. */
+/** Le moteur Ollama avec délégation (chef + spécialistes), les vrais agents de Hwei et un faux serveur Ollama. */
 @IntegrationTest
 class OllamaAgentIntegrationTest {
 
@@ -31,6 +31,7 @@ class OllamaAgentIntegrationTest {
         registry.add("hwei.ai.provider", () -> "ollama");
         registry.add("hwei.ai.ollama.base-url", ollama::baseUrl);
         registry.add("hwei.ai.ollama.model", () -> "qwen3:8b");
+        registry.add("hwei.ai.delegation", () -> "on");
     }
 
     @Autowired
@@ -112,7 +113,7 @@ class OllamaAgentIntegrationTest {
                 .replyToolCallWithStringArguments("remember", "{\"fact\": \"Il aime le thé\"}")
                 .replyText("Retenu.");
 
-        api.postSse("/api/v1/chat", Map.of("message", "Retiens que j'aime le thé"));
+        api.postSse("/api/v1/chat", Map.of("message", "J'aime le thé, garde-le en tête"));
 
         JsonNode toolMessage = ollama.requests().get(1).get("messages").get(3);
         assertThat(toolMessage.get("content").asString()).startsWith("Retenu : Il aime le thé");

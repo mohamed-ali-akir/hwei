@@ -46,6 +46,8 @@ public record HweiProperties(
     public record Ai(
             /* « ollama » (gratuit, local) ou « anthropic » (Claude, payant). */
             @NotBlank @Pattern(regexp = "ollama|anthropic") String provider,
+            /* Le chef délègue-t-il à des spécialistes ? auto : oui avec Claude, non (mode direct) avec Ollama. */
+            @NotBlank @Pattern(regexp = "auto|on|off") String delegation,
             @Valid @NotNull Ollama ollama,
             String apiKey,
             /* Vide en production ; sert aux tests pour viser un faux serveur. */
@@ -62,6 +64,14 @@ public record HweiProperties(
         /** L'IA est utilisable : Ollama est toujours tenté, Claude exige une clé. */
         public boolean enabled() {
             return usesOllama() || (apiKey != null && !apiKey.isBlank());
+        }
+
+        public boolean delegates() {
+            return switch (delegation) {
+                case "on" -> true;
+                case "off" -> false;
+                default -> !usesOllama();
+            };
         }
 
         public boolean usesOllama() {

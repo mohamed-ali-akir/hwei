@@ -59,12 +59,16 @@ hwei:
   ai:
     # ollama : gratuit, sur ton PC (https://ollama.com). anthropic : Claude, payant, plus puissant.
     provider: ${HWEI_AI_PROVIDER:ollama}
+    # Chef qui délègue à des spécialistes (on) ou agent unique avec tous les outils (off).
+    # auto : délégation avec Claude, mode direct avec Ollama (2 fois moins d'appels, prompt en cache).
+    delegation: ${HWEI_AI_DELEGATION:auto}
     ollama:
       base-url: ${HWEI_OLLAMA_URL:http://127.0.0.1:11434}
-      model: ${HWEI_OLLAMA_MODEL:qwen3:8b}
+      model: ${HWEI_OLLAMA_MODEL:qwen3.5:4b}
       context-size: ${HWEI_OLLAMA_CONTEXT:8192}
       think: ${HWEI_OLLAMA_THINK:false}
-      keep-alive: 30m
+      # Le modèle quitte la mémoire graphique après 2 minutes sans demande.
+      keep-alive: ${HWEI_OLLAMA_KEEP_ALIVE:2m}
     api-key: ${ANTHROPIC_API_KEY:}
     base-url: ${ANTHROPIC_BASE_URL:}
     monthly-budget-usd: ${HWEI_AI_MONTHLY_BUDGET_USD:10}

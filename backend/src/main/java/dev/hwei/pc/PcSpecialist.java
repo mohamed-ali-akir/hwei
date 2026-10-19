@@ -25,11 +25,11 @@ import org.springframework.core.annotation.Order;
  * exécute après confirmation, uniquement si elle figure dans sa propre liste blanche (ADR 0003).
  */
 @Configuration
-class PcSpecialist {
+public class PcSpecialist {
 
-    static final String OPEN_PROJECT = "pc.open_project";
-    static final String RUN_PROFILE = "pc.run_profile";
-    static final String OPEN_URL = "pc.open_url";
+    public static final String OPEN_PROJECT = "pc.open_project";
+    public static final String RUN_PROFILE = "pc.run_profile";
+    public static final String OPEN_URL = "pc.open_url";
 
     @Bean
     @Order(40)

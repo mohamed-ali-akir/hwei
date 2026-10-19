@@ -21,4 +21,13 @@ public interface Specialist {
     String instructions();
 
     List<AgentTool> tools();
+
+    /**
+     * Le spécialiste peut-il servir maintenant (ex. Google connecté) ? En mode direct, les outils d'un
+     * spécialiste indisponible ne sont pas proposés au modèle : un petit modèle local se perd vite
+     * quand il a trop d'outils.
+     */
+    default boolean available() {
+        return true;
+    }
 }

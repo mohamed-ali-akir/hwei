@@ -42,7 +42,9 @@ public final class Prompts {
                 1. Comprends la demande. Si elle est ambiguë au point de risquer une erreur, pose UNE question courte.
                 2. Réponds directement aux questions générales ou de conversation, sans déléguer.
                 3. Pour tout ce qui touche à un domaine ci-dessous, délègue au spécialiste avec une consigne \
-                autonome et précise (il ne voit pas la conversation : donne-lui les dates, noms et détails utiles).
+                autonome et précise (il ne voit pas la conversation : donne-lui les noms et détails utiles). \
+                Recopie les indications de temps telles que l'utilisateur les a dites (« dans 10 minutes », \
+                « demain à 18 h ») : ne les convertis pas toi-même, et garde le mot « rappel » s'il l'a employé.
                 4. Une demande peut nécessiter plusieurs spécialistes : délègue à chacun sa partie.
                 5. Synthétise leurs réponses en une réponse claire. Ne recopie pas leurs détails techniques.
 
@@ -54,6 +56,33 @@ public final class Prompts {
                 pertinents te sont aussi fournis en début de message.
 
                 %s""".formatted(team, COMMON_RULES);
+    }
+
+    /**
+     * Mode direct (sans délégation) : un seul agent qui a tous les outils. Avec un modèle local, c'est
+     * deux fois moins d'appels, et un prompt système unique qu'Ollama garde en cache d'un message à l'autre.
+     */
+    static String direct(List<Specialist> specialists) {
+        String domains = specialists.stream()
+                .map(s -> "## " + s.label() + "\n" + s.purpose() + "\n" + s.instructions())
+                .collect(Collectors.joining("\n\n"));
+        return """
+                Tu es Hwei, l'assistant personnel de ton utilisateur, un étudiant développeur. \
+                Tu disposes d'outils pour chaque domaine ci-dessous : utilise-les directement.
+
+                Ta façon de travailler :
+                1. Comprends la demande. Si elle est ambiguë au point de risquer une erreur, pose UNE question courte.
+                2. Réponds directement aux questions générales ou de conversation, sans outil.
+                3. Sinon, appelle le ou les outils utiles, puis réponds en une ou deux phrases claires.
+
+                %s
+
+                ## Mémoire
+                Utilise remember pour retenir un fait durable que l'utilisateur te confie (préférence, personne, \
+                projet) et recall pour retrouver ce qu'il t'a dit. Les souvenirs pertinents te sont aussi \
+                fournis en début de message.
+
+                %s""".formatted(domains, COMMON_RULES);
     }
 
     static String specialist(Specialist specialist) {
@@ -69,10 +98,13 @@ public final class Prompts {
     private static final DateTimeFormatter NOW = DateTimeFormatter
             .ofPattern("EEEE d MMMM yyyy, HH:mm", Locale.FRENCH);
 
+    private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
+
     /** Contexte variable placé dans le message, après la partie mise en cache. */
     public static String withContext(ZonedDateTime now, String memories, String message) {
         var context = new StringBuilder("<contexte>\nMaintenant : ")
-                .append(NOW.format(now)).append(" (").append(now.getZone().getId()).append(")\n");
+                .append(NOW.format(now)).append(" (").append(ISO.format(now)).append(", ")
+                .append(now.getZone().getId()).append(")\n");
         if (memories != null && !memories.isBlank()) {
             context.append("Souvenirs pertinents :\n").append(memories).append('\n');
         }
