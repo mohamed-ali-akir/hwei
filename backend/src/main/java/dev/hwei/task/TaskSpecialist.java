@@ -30,6 +30,8 @@ import org.springframework.stereotype.Component;
 @Order(10)
 class TaskSpecialist implements Specialist {
 
+    /** Un an : au-delà, un délai relatif est sûrement une erreur du modèle. */
+    static final int MAX_MINUTES = 525_600;
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("EEE d MMM yyyy HH:mm", Locale.FRENCH);
 
     private final TaskService tasks;
@@ -58,7 +60,11 @@ class TaskSpecialist implements Specialist {
     @Override
     public String instructions() {
         return """
-                Pour un rappel (« rappelle-moi de… »), crée une tâche avec remind_at à l'heure demandée ; \
+                « Rappelle-moi », « préviens-moi » ou « rappel » signifient qu'il faut un RAPPEL (notification), \
+                donc remind_at ou remind_in_minutes, pas seulement une échéance. \
+                Pour un délai relatif (« dans 10 minutes », « dans 2 heures »), utilise remind_in_minutes ou \
+                due_in_minutes : ne calcule jamais l'heure toi-même. \
+                Pour un rappel à une heure précise (« rappelle-moi de… à 18 h »), utilise remind_at ; \
                 sans heure précise, choisis 9h00 le jour concerné et dis-le. \
                 Avant de modifier ou terminer une tâche, retrouve son identifiant avec list_tasks. \
                 Si plusieurs tâches correspondent, ne devine pas : liste-les dans ta réponse.""";
@@ -90,8 +96,16 @@ class TaskSpecialist implements Specialist {
         return line.toString();
     }
 
-    private Instant instant(ToolInput input, String name) {
-        return input.optionalDateTime(name, zone()).map(this::toInstant).orElse(null);
+    /**
+     * Date absolue ({@code absolute}) ou relative ({@code relativeMinutes}) : pour « dans 10 minutes »,
+     * c'est le serveur qui calcule l'heure, pas le modèle (les petits modèles se trompent souvent).
+     */
+    private Instant instant(ToolInput input, String absolute, String relativeMinutes) {
+        int minutes = input.optionalInt(relativeMinutes, 0, 0, MAX_MINUTES);
+        if (minutes > 0) {
+            return clock.instant().plusSeconds(minutes * 60L).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        }
+        return input.optionalDateTime(absolute, zone()).map(this::toInstant).orElse(null);
     }
 
     private Instant toInstant(LocalDateTime local) {
@@ -163,19 +177,22 @@ class TaskSpecialist implements Specialist {
                     "title", Schemas.string("Intitulé court de la tâche"),
                     "notes", Schemas.string("Détails facultatifs"),
                     "due_at", Schemas.string("Échéance ISO 8601 facultative, ex. 2026-10-21T18:00"),
-                    "remind_at", Schemas.string("Heure du rappel ISO 8601 facultative")), List.of("title"));
+                    "due_in_minutes", Schemas.integer("Échéance relative : dans combien de minutes", 1, MAX_MINUTES),
+                    "remind_at", Schemas.string("Heure du rappel ISO 8601 facultative"),
+                    "remind_in_minutes", Schemas.integer("Rappel relatif : dans combien de minutes (ex. 10)", 1, MAX_MINUTES)),
+                    List.of("title"));
         }
 
         @Override
         public String call(ToolInput input, ToolContext context) {
-            Instant remindAt = instant(input, "remind_at");
+            Instant remindAt = instant(input, "remind_at", "remind_in_minutes");
             if (remindAt != null && remindAt.isBefore(clock.instant().minusSeconds(60))) {
                 throw new ToolException("remind_at est dans le passé");
             }
             TaskView created = tasks.create(new TaskDraft(
                     input.requireString("title", Task.TITLE_MAX),
                     input.optionalString("notes", Task.NOTES_MAX).orElse(null),
-                    instant(input, "due_at"),
+                    instant(input, "due_at", "due_in_minutes"),
                     remindAt));
             return "Tâche créée :\n" + format(created);
         }
@@ -201,7 +218,9 @@ class TaskSpecialist implements Specialist {
                     "title", Schemas.string("Nouvel intitulé"),
                     "notes", Schemas.string("Nouvelles notes"),
                     "due_at", Schemas.string("Nouvelle échéance ISO 8601"),
+                    "due_in_minutes", Schemas.integer("Nouvelle échéance relative, en minutes", 1, MAX_MINUTES),
                     "remind_at", Schemas.string("Nouvelle heure de rappel ISO 8601"),
+                    "remind_in_minutes", Schemas.integer("Nouveau rappel relatif, en minutes", 1, MAX_MINUTES),
                     "clear_due", Schemas.bool("Retire l'échéance"),
                     "clear_reminder", Schemas.bool("Retire le rappel")), List.of("task_id"));
         }
@@ -210,9 +229,9 @@ class TaskSpecialist implements Specialist {
         public String call(ToolInput input, ToolContext context) {
             TaskView current = find(input);
             Instant due = input.optionalBoolean("clear_due", false) ? null
-                    : orElse(instant(input, "due_at"), current.dueAt());
+                    : orElse(instant(input, "due_at", "due_in_minutes"), current.dueAt());
             Instant remind = input.optionalBoolean("clear_reminder", false) ? null
-                    : orElse(instant(input, "remind_at"), current.remindAt());
+                    : orElse(instant(input, "remind_at", "remind_in_minutes"), current.remindAt());
             TaskView updated = tasks.update(current.id(), new TaskDraft(
                     input.optionalString("title", Task.TITLE_MAX).orElse(current.title()),
                     input.optionalString("notes", Task.NOTES_MAX).orElse(current.notes()),

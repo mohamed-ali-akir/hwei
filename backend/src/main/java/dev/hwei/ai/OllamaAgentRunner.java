@@ -38,6 +38,10 @@ public class OllamaAgentRunner implements AgentRunner {
     };
     /** Qwen 3 peut écrire sa réflexion entre balises même quand on la désactive : on la retire de la réponse. */
     private static final Pattern THINKING = Pattern.compile("(?s)<think>.*?</think>");
+    /** Appel d'outil écrit en texte (« {"name": "create_task", …} » ou balises) au lieu d'être exécuté. */
+    private static final Pattern TEXTUAL_CALL = Pattern.compile("(?s)<tool_call>|\\{\\s*\"name\"\\s*:\\s*\"([a-z_]+)\"");
+    static final String RETRY_HINT = "Tu as écrit un appel d'outil dans ta réponse au lieu de l'exécuter. "
+            + "Utilise le mécanisme d'appel d'outils, ou réponds simplement en français sans outil.";
 
     private final HttpClient http;
     private final JsonMapper json;
@@ -71,9 +75,14 @@ public class OllamaAgentRunner implements AgentRunner {
                 .map(OllamaAgentRunner::toOllamaTool)
                 .toList();
 
+        boolean retried = false;
         for (int iteration = 0; iteration < maxIterations; iteration++) {
             context.calls().acquire();
+            long started = System.nanoTime();
             JsonNode response = call(agent, messages, tools);
+            log.debug("Ollama [{}] étape {} : {} ms, {} tokens lus, {} générés, chargement {} ms", agent.name(), iteration + 1,
+                    (System.nanoTime() - started) / 1_000_000, response.path("prompt_eval_count").asLong(0),
+                    response.path("eval_count").asLong(0), response.path("load_duration").asLong(0) / 1_000_000);
             usage.recordFree(context.conversationId(), agent.name(), "ollama/" + config.model(), new TokenCounts(
                     response.path("prompt_eval_count").asLong(0), response.path("eval_count").asLong(0), 0, 0));
 
@@ -96,6 +105,14 @@ public class OllamaAgentRunner implements AgentRunner {
             }
 
             String text = THINKING.matcher(message.path("content").asString("")).replaceAll("").strip();
+            if (!retried && looksLikeTextualToolCall(text, toolsByName)) {
+                // Défaut connu des petits modèles : on le signale et on laisse une seconde chance.
+                retried = true;
+                log.debug("Appel d'outil écrit en texte par {}, nouvel essai", agent.name());
+                messages.add(json.convertValue(message, MAP));
+                messages.add(Map.of("role", "system", "content", RETRY_HINT));
+                continue;
+            }
             if ("length".equals(response.path("done_reason").asString(""))) {
                 text = text + "\n\n(Réponse tronquée : elle dépassait la longueur maximale.)";
             }
@@ -103,6 +120,16 @@ public class OllamaAgentRunner implements AgentRunner {
         }
         log.warn("L'agent {} a dépassé {} étapes", agent.name(), maxIterations);
         throw new UserFacingException("La demande a demandé trop d'étapes. Essaie de la découper en plusieurs messages.");
+    }
+
+    static boolean looksLikeTextualToolCall(String text, Map<String, AgentTool> tools) {
+        var matcher = TEXTUAL_CALL.matcher(text);
+        while (matcher.find()) {
+            if (matcher.group(1) == null || tools.containsKey(matcher.group(1))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Les arguments arrivent en objet JSON, ou parfois en chaîne contenant du JSON selon le modèle. */

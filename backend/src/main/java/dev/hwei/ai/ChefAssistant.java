@@ -9,6 +9,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,20 +26,58 @@ public class ChefAssistant implements Assistant {
     private final AgentRunner runner;
     private final Clock clock;
     private final MemoryContext memory;
-    private final AgentDefinition chef;
+    private final HweiProperties.Ai config;
+    private final List<Specialist> specialists;
+    private final List<AgentTool> chefTools;
+    /** Définition avec délégation : fixe. */
+    private final AgentDefinition delegating;
+    /** Définitions du mode direct, par combinaison de spécialistes disponibles (stables pour le cache). */
+    private final Map<List<String>, AgentDefinition> direct = new ConcurrentHashMap<>();
 
     public ChefAssistant(AgentRunner runner, List<Specialist> specialists, List<AgentTool> chefTools,
                          MemoryContext memory, HweiProperties.Ai config, Clock clock) {
         this.runner = runner;
         this.clock = clock;
         this.memory = memory;
-        List<AgentTool> tools = new ArrayList<>(chefTools);
-        for (Specialist specialist : specialists) {
-            var definition = new AgentDefinition(AGENT + ">" + specialist.name(), Prompts.specialist(specialist),
-                    specialist.tools(), config.specialist());
-            tools.add(new DelegationTool(specialist, definition));
+        this.config = config;
+        this.specialists = List.copyOf(specialists);
+        this.chefTools = List.copyOf(chefTools);
+        if (config.delegates()) {
+            List<AgentTool> tools = new ArrayList<>(chefTools);
+            for (Specialist specialist : specialists) {
+                var definition = new AgentDefinition(AGENT + ">" + specialist.name(), Prompts.specialist(specialist),
+                        specialist.tools(), config.specialist());
+                tools.add(new DelegationTool(specialist, definition));
+            }
+            this.delegating = new AgentDefinition(AGENT, Prompts.chef(specialists), tools, config.chef());
+            log.info("Agent chef : délègue à {} spécialistes", specialists.size());
+        } else {
+            this.delegating = null;
+            log.info("Agent chef : mode direct (outils des spécialistes disponibles, sans délégation)");
         }
-        this.chef = new AgentDefinition(AGENT, Prompts.chef(specialists), tools, config.chef());
+    }
+
+    /** En mode direct, seuls les outils des spécialistes utilisables maintenant sont proposés au modèle. */
+    AgentDefinition definition() {
+        if (delegating != null) {
+            return delegating;
+        }
+        List<Specialist> usable = specialists.stream().filter(ChefAssistant::isAvailable).toList();
+        List<String> key = usable.stream().map(Specialist::name).toList();
+        return direct.computeIfAbsent(key, k -> {
+            List<AgentTool> tools = new ArrayList<>(chefTools);
+            usable.forEach(specialist -> tools.addAll(specialist.tools()));
+            return new AgentDefinition(AGENT, Prompts.direct(usable), tools, config.chef());
+        });
+    }
+
+    private static boolean isAvailable(Specialist specialist) {
+        try {
+            return specialist.available();
+        } catch (RuntimeException e) {
+            log.warn("Disponibilité inconnue pour {} : {}", specialist.name(), e.getMessage());
+            return false;
+        }
     }
 
     @Override
@@ -54,12 +93,8 @@ public class ChefAssistant implements Assistant {
             log.warn("Impossible de charger les souvenirs", e);
         }
         String input = Prompts.withContext(ZonedDateTime.now(clock), memories, request.message());
-        String text = runner.run(chef, history, input, new ToolContext(request.conversationId(), progress));
+        String text = runner.run(definition(), history, input, new ToolContext(request.conversationId(), progress));
         return new Reply(text, AGENT);
-    }
-
-    AgentDefinition definition() {
-        return chef;
     }
 
     /** Outil du chef qui fait travailler un spécialiste sur une consigne. */

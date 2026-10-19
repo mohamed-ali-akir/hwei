@@ -39,8 +39,8 @@ class CalendarSpecialist {
 
     @Bean
     @Order(20)
-    Specialist calendarAgent(CalendarClient calendar, ActionService actions, Clock clock) {
-        return new Agent(calendar, actions, clock);
+    Specialist calendarAgent(CalendarClient calendar, ActionService actions, Clock clock, GoogleAuthService google) {
+        return new Agent(calendar, actions, clock, google);
     }
 
     @Bean
@@ -116,11 +116,18 @@ class CalendarSpecialist {
         private final CalendarClient calendar;
         private final ActionService actions;
         private final Clock clock;
+        private final GoogleAuthService google;
 
-        Agent(CalendarClient calendar, ActionService actions, Clock clock) {
+        Agent(CalendarClient calendar, ActionService actions, Clock clock, GoogleAuthService google) {
             this.calendar = calendar;
             this.actions = actions;
             this.clock = clock;
+            this.google = google;
+        }
+
+        @Override
+        public boolean available() {
+            return google.status().connected();
         }
 
         @Override
