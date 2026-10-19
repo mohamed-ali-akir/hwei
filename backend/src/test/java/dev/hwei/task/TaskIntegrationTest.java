@@ -11,6 +11,7 @@ import dev.hwei.support.IntegrationTest;
 import dev.hwei.support.TestApi;
 import dev.hwei.task.TaskService.TaskDraft;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -87,16 +88,40 @@ class TaskIntegrationTest {
     }
 
     @Test
-    void lAgentCreeUneTacheAvecRappel() {
+    void lAgentCreeUneTacheAvecRappelEnRecopiantLHeureEtLeJour() {
         var tool = specialist.tools().stream().filter(t -> t.name().equals("create_task")).findFirst().orElseThrow();
-        String in2h = clock.instant().plus(2, ChronoUnit.HOURS).atZone(clock.getZone()).toLocalDateTime()
-                .truncatedTo(ChronoUnit.MINUTES).toString();
+        var tomorrow = java.time.LocalDate.now(clock).plusDays(1);
 
-        String result = tool.call(new ToolInput(Map.of("title", "Appeler le tuteur", "remind_at", in2h)),
-                ToolContext.background());
+        String result = tool.call(new ToolInput(Map.of("title", "Appeler le tuteur",
+                "when", "demain à 18h30")), ToolContext.background());
 
         assertThat(result).contains("Tâche créée").contains("Appeler le tuteur").contains("rappel");
-        assertThat(tasks.list(TaskService.Filter.OPEN, 10).getFirst().remindAt()).isNotNull();
+        assertThat(tasks.list(TaskService.Filter.OPEN, 10).getFirst().remindAt())
+                .isEqualTo(tomorrow.atTime(18, 30).atZone(clock.getZone()).toInstant());
+    }
+
+    @Test
+    void uneHeureSansJourEstLaProchaineOccurrence() {
+        var tool = specialist.tools().stream().filter(t -> t.name().equals("create_task")).findFirst().orElseThrow();
+        var now = java.time.ZonedDateTime.now(clock);
+        String inOneHour = now.plusHours(1).toLocalTime().withSecond(0).withNano(0).toString();
+        String oneHourAgo = now.minusHours(1).toLocalTime().withSecond(0).withNano(0).toString();
+
+        tool.call(new ToolInput(Map.of("title", "Plus tard", "when", "à " + inOneHour.replace(':', 'h'))), ToolContext.background());
+        tool.call(new ToolInput(Map.of("title", "Demain", "when", "à " + oneHourAgo.replace(':', 'h'))), ToolContext.background());
+
+        var byTitle = tasks.list(TaskService.Filter.OPEN, 10).stream()
+                .collect(java.util.stream.Collectors.toMap(TaskService.TaskView::title, TaskService.TaskView::remindAt));
+        assertThat(Duration.between(now.toInstant(), byTitle.get("Plus tard")).toMinutes()).isBetween(58L, 60L);
+        assertThat(Duration.between(now.toInstant(), byTitle.get("Demain")).toHours()).isBetween(22L, 23L);
+    }
+
+    @Test
+    void uneHeureIllisibleEstExpliqueeAuModele() {
+        var tool = specialist.tools().stream().filter(t -> t.name().equals("create_task")).findFirst().orElseThrow();
+
+        assertThatThrownBy(() -> tool.call(new ToolInput(Map.of("title", "x", "when", "un de ces jours")),
+                ToolContext.background())).isInstanceOf(ToolException.class).hasMessageContaining("Recopie les mots");
     }
 
     @Test
@@ -104,7 +129,7 @@ class TaskIntegrationTest {
         var tool = specialist.tools().stream().filter(t -> t.name().equals("create_task")).findFirst().orElseThrow();
         Instant before = clock.instant();
 
-        tool.call(new ToolInput(Map.of("title", "Boire de l'eau", "remind_in_minutes", 10)), ToolContext.background());
+        tool.call(new ToolInput(Map.of("title", "Boire de l'eau", "when", "dans 10 minutes")), ToolContext.background());
 
         Instant remindAt = tasks.list(TaskService.Filter.OPEN, 10).getFirst().remindAt();
         assertThat(remindAt).isBetween(before.plusSeconds(599), clock.instant().plusSeconds(601));
@@ -114,8 +139,9 @@ class TaskIntegrationTest {
     void lAgentRefuseUnRappelDansLePasse() {
         var tool = specialist.tools().stream().filter(t -> t.name().equals("create_task")).findFirst().orElseThrow();
 
-        assertThatThrownBy(() -> tool.call(new ToolInput(Map.of("title", "Trop tard", "remind_at", "2020-01-01T09:00")),
-                ToolContext.background())).isInstanceOf(ToolException.class).hasMessageContaining("passé");
+        // Une date passée n'est pas comprise comme un moment à venir : l'erreur l'explique au modèle.
+        assertThatThrownBy(() -> tool.call(new ToolInput(Map.of("title", "Trop tard", "when", "2020-01-01")),
+                ToolContext.background())).isInstanceOf(ToolException.class);
     }
 
     @Test
