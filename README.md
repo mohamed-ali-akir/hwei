@@ -16,7 +16,8 @@
 | 💻 **PC** | ouvre un projet dans VS Code, lance un « mode dev », ouvre une page, depuis une liste blanche locale |
 | 🗂️ **Mémoire** | retient ce que tu lui confies (recherche plein texte en français) ; tout est consultable et supprimable |
 | ☀️ **Brief du matin** | agenda, tâches du jour, mails non lus, résumé IA facultatif |
-| 💶 **Coûts maîtrisés** | coût de chaque appel enregistré, budget mensuel bloquant, plafond d'appels par message |
+| 🆓 **IA gratuite et locale** | Ollama (`qwen3.5:4b`) par défaut ; les commandes du quotidien sont traitées **sans IA** par un routeur d'intentions (0,1 s) ; Claude en option |
+| 💶 **Coûts maîtrisés** | avec Claude : coût de chaque appel, budget mensuel bloquant, plafond d'appels par message |
 | 🎙️ **Voix (PC)** | « Hey Hwei » ou raccourci maintenu, transcription **locale** par Whisper (0,5 s), réponses lues à voix haute |
 | 📱 **iPhone** | appli SwiftUI sur le même serveur via Tailscale, dictée, Siri (« Demande à Hwei »), bouton Action, rappels locaux |
 
@@ -40,16 +41,18 @@ Détails et schémas : [docs/architecture.md](docs/architecture.md) · Décision
 | Appli PC | Tauri 2 (Rust), React 19, TypeScript, Vite ; voix : whisper.cpp (`whisper-rs`), cpal |
 | Appli iPhone | Swift, SwiftUI, Observation, App Intents, Speech, AVFoundation (iOS 17) |
 | Backend | Java 25, Spring Boot 4 (MVC, Data JPA, Security, Validation, Actuator), Flyway |
-| IA | API Claude via `anthropic-java`, boucle d'outils, cache de prompt |
+| IA | Ollama (local, gratuit) ou API Claude (`anthropic-java`) ; routeur d'intentions ; dates en français analysées par le serveur |
 | Données | PostgreSQL 17 (recherche plein texte `french`) |
 | Intégrations | Google Agenda et Gmail (OAuth 2.0, PKCE, jeton chiffré AES-256-GCM) |
-| Qualité | 78 tests JUnit (PostgreSQL embarqué), 26 tests Vitest, 44 tests Rust (+ 1 scénario vocal réel), tests Swift sur Linux, Clippy, GitHub Actions, Dependabot |
+| Qualité | 146 tests JUnit (PostgreSQL embarqué), 26 tests Vitest, 44 tests Rust (+ 1 scénario vocal réel), tests Swift sur Linux, Clippy, GitHub Actions, Dependabot |
 
 ## Démarrer
 
 **Prérequis** : JDK 25, Node 24+, Rust stable (avec les outils C++ de Visual Studio sous Windows). Docker est facultatif.
 
-1. **Configurer** : copie `.env.example` en `.env` à la racine et remplis au moins `HWEI_API_TOKEN` et `HWEI_ENCRYPTION_KEY` (les commandes pour les générer sont dans le fichier). Ajoute `ANTHROPIC_API_KEY` pour activer l'IA. Sans clé, Hwei fonctionne en mode dégradé.
+1. **Configurer** : copie `.env.example` en `.env` à la racine et remplis au moins `HWEI_API_TOKEN` et `HWEI_ENCRYPTION_KEY` (les commandes pour les générer sont dans le fichier).
+
+   **IA gratuite** : installe [Ollama](https://ollama.com), puis `ollama pull qwen3.5:4b` (3,3 Go). C'est le réglage par défaut. Pour Claude à la place : `HWEI_AI_PROVIDER=anthropic` et `ANTHROPIC_API_KEY`. Voir [ADR 0008](docs/adr/0008-ia-locale-et-routeur-d-intentions.md).
 
 2. **Lancer le backend**, au choix :
 
