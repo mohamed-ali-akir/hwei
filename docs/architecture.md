@@ -13,7 +13,8 @@
 └───────────┼──────────────────────────────────────────┘
             │ HTTP + SSE, jeton Bearer, 127.0.0.1
 ┌───────────▼──────── Backend Spring Boot ─────────────┐
-│ chat ─► Assistant (ChefAssistant | OfflineAssistant) │
+│ chat ─► RoutingAssistant : règles rapides (sans IA)  │
+│           └─► ChefAssistant (Ollama ou Claude)       │
 │           │ AgentRunner (boucle d'outils, SDK Claude)│
 │           ├─ mémoire : remember / recall / forget    │
 │           ├─ ask_taches ─► spécialiste Tâches        │
@@ -85,3 +86,5 @@ PENDING ─────────┤             DESKTOP : APPROVED ─ l'appl
 - [0004 : mémoire par recherche plein texte](adr/0004-memoire-recherche-plein-texte.md)
 - [0005 : PostgreSQL embarqué pour les tests](adr/0005-postgresql-embarque-pour-les-tests.md)
 - [0006 : SDK officiel derrière une interface](adr/0006-sdk-officiel-derriere-une-interface.md)
+- [0007 : voix locale avec Whisper](adr/0007-voix-locale-avec-whisper.md)
+- [0008 : IA locale gratuite et routeur d'intentions](adr/0008-ia-locale-et-routeur-d-intentions.md)
