@@ -57,7 +57,7 @@ class OllamaDirectModeIntegrationTest {
 
     @Test
     void lAgentUniqueAgitEnDeuxAppelsSeulement() {
-        ollama.replyToolCall("create_task", Map.of("title", "Préparer l'oral", "remind_in_minutes", 60))
+        ollama.replyToolCall("create_task", Map.of("title", "Préparer l'oral", "when", "dans une heure"))
                 .replyText("C'est noté.");
 
         // Formulation hors des règles rapides : elle passe bien par le modèle.

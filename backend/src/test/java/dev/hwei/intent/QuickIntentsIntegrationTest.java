@@ -77,6 +77,52 @@ class QuickIntentsIntegrationTest {
     }
 
     @Test
+    void laChosePuisLeRappelEstComprisEtLeTitreNettoye() {
+        JsonNode first = reply("Je dois appeler ma mère demain, préviens-moi vers 8h");
+        reply("La lessive, rappelle-le-moi dans 40 minutes");
+
+        assertThat(first.get("agent").asString()).isEqualTo("rapide");
+        assertThat(first.get("content").asString()).contains("« Appeler ma mère »").contains("demain à 8 h");
+        var titles = tasks.list(TaskService.Filter.OPEN, 10).stream().map(TaskService.TaskView::title).toList();
+        assertThat(titles).containsExactlyInAnyOrder("Appeler ma mère", "La lessive");
+        var mother = tasks.list(TaskService.Filter.OPEN, 10).stream().filter(t -> t.title().equals("Appeler ma mère")).findFirst().orElseThrow();
+        assertThat(mother.remindAt().atZone(clock.getZone()).toLocalTime()).isEqualTo(java.time.LocalTime.of(8, 0));
+    }
+
+    @Test
+    void lesTournuresAvecUnJourOuLeMomentEnPremierSontComprises() {
+        reply("Rappelle-moi demain matin vers 9h30 de réviser les réseaux");
+        reply("Demain à 14h, rappelle-moi d'appeler la banque");
+        reply("Rappelle-moi de rendre le dossier vendredi");
+        reply("Note qu'il faut que je rachète du café");
+
+        var byTitle = tasks.list(TaskService.Filter.OPEN, 10).stream()
+                .collect(java.util.stream.Collectors.toMap(TaskService.TaskView::title, t -> t));
+        assertThat(byTitle).containsOnlyKeys("Réviser les réseaux", "Appeler la banque", "Rendre le dossier", "Rachète du café");
+        var tomorrow = java.time.LocalDate.now(clock).plusDays(1);
+        assertThat(byTitle.get("Réviser les réseaux").remindAt().atZone(clock.getZone()).toLocalDateTime())
+                .isEqualTo(tomorrow.atTime(9, 30));
+        assertThat(byTitle.get("Appeler la banque").remindAt().atZone(clock.getZone()).toLocalDateTime())
+                .isEqualTo(tomorrow.atTime(14, 0));
+        assertThat(byTitle.get("Rendre le dossier").remindAt().atZone(clock.getZone()).getDayOfWeek())
+                .isEqualTo(java.time.DayOfWeek.FRIDAY);
+        assertThat(byTitle.get("Rachète du café").remindAt()).as("noter n'ajoute pas de rappel").isNull();
+    }
+
+    @Test
+    void lesFormulesDePolitesseEtPenseAMeFaireSontComprises() {
+        reply("Tu peux me rappeler de prendre mes médicaments dans un quart d'heure ?");
+        reply("Pense à me faire sortir le chien demain en fin d'après-midi, genre vers 17h");
+
+        var byTitle = tasks.list(TaskService.Filter.OPEN, 10).stream()
+                .collect(java.util.stream.Collectors.toMap(TaskService.TaskView::title, TaskService.TaskView::remindAt));
+        assertThat(byTitle).containsOnlyKeys("Prendre mes médicaments", "Sortir le chien");
+        assertThat(Duration.between(clock.instant(), byTitle.get("Prendre mes médicaments")).toMinutes()).isBetween(14L, 15L);
+        assertThat(byTitle.get("Sortir le chien").atZone(clock.getZone()).toLocalDateTime())
+                .isEqualTo(java.time.LocalDate.now(clock).plusDays(1).atTime(17, 0));
+    }
+
+    @Test
     void unRappelAUneHeurePreciseEstCree() {
         JsonNode answer = reply("Rappelle-moi de réviser le SQL demain à 18h30");
 
