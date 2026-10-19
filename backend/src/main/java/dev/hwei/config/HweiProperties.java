@@ -44,6 +44,9 @@ public record HweiProperties(
     }
 
     public record Ai(
+            /* « ollama » (gratuit, local) ou « anthropic » (Claude, payant). */
+            @NotBlank @Pattern(regexp = "ollama|anthropic") String provider,
+            @Valid @NotNull Ollama ollama,
             String apiKey,
             /* Vide en production ; sert aux tests pour viser un faux serveur. */
             String baseUrl,
@@ -56,8 +59,26 @@ public record HweiProperties(
             @NotEmpty Map<String, @Valid Price> pricing
     ) {
 
+        /** L'IA est utilisable : Ollama est toujours tenté, Claude exige une clé. */
         public boolean enabled() {
-            return apiKey != null && !apiKey.isBlank();
+            return usesOllama() || (apiKey != null && !apiKey.isBlank());
+        }
+
+        public boolean usesOllama() {
+            return "ollama".equals(provider);
+        }
+
+        /**
+         * @param contextSize taille du contexte en tokens (8 192 : un modèle 8B et son cache tiennent dans 8 Go de mémoire graphique)
+         * @param think       laisser le modèle « réfléchir » avant de répondre (plus juste, mais plus lent)
+         */
+        public record Ollama(
+                @NotBlank String baseUrl,
+                @NotBlank String model,
+                @Min(2048) @Max(131072) int contextSize,
+                boolean think,
+                @NotBlank String keepAlive
+        ) {
         }
 
         public record Model(

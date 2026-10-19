@@ -6,16 +6,20 @@ import dev.hwei.assistant.OfflineAssistant;
 import dev.hwei.common.UserFacingException;
 import dev.hwei.config.HweiProperties;
 import dev.hwei.usage.UsageService;
+import java.net.http.HttpClient;
 import java.time.Clock;
+import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Branche l'IA si une clé d'API est configurée. Sans clé, Hwei démarre quand même en mode dégradé :
- * les tâches, l'historique et l'appli PC fonctionnent, et l'assistant explique comment activer l'IA.
+ * Choisit le moteur d'IA : Ollama (gratuit, local, par défaut) ou Claude (payant, si une clé est fournie).
+ * Sans moteur utilisable, Hwei démarre quand même en mode dégradé : tâches, historique et appli PC
+ * fonctionnent, et l'assistant explique comment activer l'IA.
  */
 @Configuration
 class AiConfig {
@@ -23,14 +27,20 @@ class AiConfig {
     private static final Logger log = LoggerFactory.getLogger(AiConfig.class);
 
     @Bean
-    AgentRunner agentRunner(HweiProperties properties, UsageService usage) {
+    AgentRunner agentRunner(HweiProperties properties, UsageService usage, JsonMapper json) {
         HweiProperties.Ai ai = properties.ai();
+        if (ai.usesOllama()) {
+            log.info("IA locale : Ollama, modèle {} sur {}", ai.ollama().model(), ai.ollama().baseUrl());
+            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+            return new OllamaAgentRunner(http, json, usage, ai);
+        }
         if (!ai.enabled()) {
             log.warn("ANTHROPIC_API_KEY n'est pas définie : l'IA est désactivée");
             return (agent, history, input, context) -> {
                 throw new UserFacingException("L'IA n'est pas configurée (ANTHROPIC_API_KEY manquante).");
             };
         }
+        log.info("IA : Claude ({})", ai.chef().model());
         var builder = AnthropicOkHttpClient.builder()
                 .apiKey(ai.apiKey())
                 .timeout(ai.requestTimeout())
