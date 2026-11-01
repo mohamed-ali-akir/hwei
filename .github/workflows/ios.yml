@@ -57,12 +57,12 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/Hwei.app Payload/
           zip -qry Hwei.ipa Payload
           ls -lh Hwei.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Hwei-ipa
           path: ios/Hwei.ipa
           retention-days: 30
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: build-log
