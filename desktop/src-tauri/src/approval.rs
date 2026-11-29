@@ -26,10 +26,31 @@ pub fn is_action_id(id: &str) -> bool {
         })
 }
 
+/// Le backend tourne sur ce PC : la CSP de la fenêtre n'autorise que http://127.0.0.1 et http://localhost,
+/// et le jeton d'API ne doit jamais partir vers une autre machine.
+pub fn is_local_backend(raw: &str) -> bool {
+    match url::Url::parse(raw) {
+        Ok(url) => {
+            url.scheme() == "http"
+                && url.username().is_empty()
+                && url.password().is_none()
+                && match url.host() {
+                    Some(url::Host::Domain(domain)) => domain.eq_ignore_ascii_case("localhost"),
+                    Some(url::Host::Ipv4(ip)) => ip == std::net::Ipv4Addr::LOCALHOST,
+                    _ => false,
+                }
+        }
+        Err(_) => false,
+    }
+}
+
 /// Relit l'action `GET /api/v1/actions/{id}` avec le jeton gardé côté Rust.
 pub fn fetch(backend_url: &str, token: &str, id: &str) -> Result<Value, String> {
     if !is_action_id(id) {
         return Err(format!("Identifiant d'action invalide : {id}"));
+    }
+    if !is_local_backend(backend_url) {
+        return Err("Le backend doit tourner sur ce PC (http://127.0.0.1 ou http://localhost)".into());
     }
     let url = format!("{}/api/v1/actions/{id}", backend_url.trim_end_matches('/'));
     let agent = ureq::Agent::new_with_config(
@@ -113,6 +134,26 @@ mod tests {
         assert!(!is_action_id("6f1c2a8e-0000-4000-8000-00000000000g"));
         assert!(!is_action_id("6f1c2a8e00000-4000-8000-000000000001"));
         assert!(fetch("http://127.0.0.1:9", "jeton", "../x").unwrap_err().contains("invalide"));
+    }
+
+    #[test]
+    fn seul_un_backend_sur_ce_pc_recoit_le_jeton() {
+        for ok in ["http://127.0.0.1:8080", "http://localhost:8080/", "http://LOCALHOST:1"] {
+            assert!(is_local_backend(ok), "{ok}");
+        }
+        for ko in [
+            "https://pc.tailnet.ts.net",
+            "http://192.168.1.10:8080",
+            "http://127.0.0.1.pirate.example",
+            "http://localhost.pirate.example",
+            "http://user:pw@127.0.0.1:8080",
+            "https://127.0.0.1:8080",
+            "ftp://127.0.0.1",
+            "pas une url",
+        ] {
+            assert!(!is_local_backend(ko), "{ko}");
+        }
+        assert!(fetch("http://192.168.1.10:8080", "jeton", ID).unwrap_err().contains("sur ce PC"));
     }
 
     #[test]

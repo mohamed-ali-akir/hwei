@@ -128,6 +128,9 @@ impl Settings {
         if !matches!(backend.scheme(), "http" | "https") {
             return Err("L'adresse du backend doit commencer par http:// ou https://".into());
         }
+        if !crate::approval::is_local_backend(&self.backend_url) {
+            return Err("Le backend doit tourner sur ce PC : http://127.0.0.1:<port> ou http://localhost:<port>".into());
+        }
         if self.shortcut.trim().is_empty() {
             return Err("Le raccourci ne peut pas être vide".into());
         }
@@ -343,6 +346,15 @@ mod tests {
         fs::write(path_in(dir.path()), "{ pas du json").unwrap();
         assert_eq!(load(dir.path()), Settings::default());
         assert!(dir.path().join("settings.invalid.json").exists());
+    }
+
+    #[test]
+    fn un_backend_hors_de_ce_pc_est_refuse() {
+        let mut settings = valid();
+        settings.backend_url = "https://pc.tailnet.ts.net".into();
+        assert!(settings.validate().unwrap_err().contains("sur ce PC"));
+        settings.backend_url = "http://localhost:9090".into();
+        assert!(settings.validate().is_ok());
     }
 
     #[test]
