@@ -56,6 +56,8 @@ pub fn fetch(backend_url: &str, token: &str, id: &str) -> Result<Value, String> 
     let agent = ureq::Agent::new_with_config(
         ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(10)))
+            // Le jeton ne part jamais vers un proxy défini dans l'environnement (HTTP_PROXY…).
+            .proxy(None)
             .build(),
     );
     let mut response = agent

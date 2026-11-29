@@ -26,6 +26,13 @@ public class Conversation {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /**
+     * Une réponse a été rédigée après la lecture d'un contenu externe : elle peut recopier une consigne
+     * piégée, qui revient au modèle dans l'historique. Le marqueur ne retombe jamais pour cette conversation.
+     */
+    @Column(name = "external_content_read", nullable = false)
+    private boolean externalContentRead;
+
     protected Conversation() {
         // JPA
     }
@@ -51,6 +58,14 @@ public class Conversation {
 
     void touch(Instant now) {
         this.updatedAt = now;
+    }
+
+    void markExternalContentRead() {
+        this.externalContentRead = true;
+    }
+
+    public boolean isExternalContentRead() {
+        return externalContentRead;
     }
 
     public UUID getId() {

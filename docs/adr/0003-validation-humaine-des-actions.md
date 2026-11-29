@@ -11,7 +11,7 @@ Les outils des agents se rangent en trois catégories :
 | Catégorie | Exemples | Règle |
 |---|---|---|
 | **Lecture** | lire l'agenda, chercher des mails | exécution directe |
-| **Interne et réversible** | créer ou terminer une tâche, retenir ou oublier un souvenir | exécution directe : visible et modifiable dans l'appli ; **action en attente** si un contenu externe (mail, agenda) a été lu pendant le même message |
+| **Interne et réversible** | créer ou terminer une tâche, retenir ou oublier un souvenir | exécution directe : visible et modifiable dans l'appli ; **action en attente** si un contenu externe (mail, agenda) a été lu pendant ce message ou un message précédent de la conversation (une réponse peut recopier une consigne piégée, qui revient dans l'historique) |
 | **Externe** | envoyer un mail, créer ou supprimer un événement, agir sur le PC | **action en attente** : carte avec les détails dans l'interface, exécution seulement après « Confirmer » |
 
 De plus :
@@ -25,4 +25,5 @@ De plus :
 - ➕ Historique des actions validées ou refusées, donc auditable.
 - ➖ Un clic de plus pour l'utilisateur.
 - ➕ La commande native `execute_pc_action` ne reçoit que l'identifiant de l'action : elle la relit chez le backend avec le jeton gardé côté Rust, n'accepte qu'une action exécutée par le PC au statut « confirmée », prend le type et le contenu dans la réponse du backend, et ne lance jamais deux fois la même action.
-- ➖ Limite connue : le jeton d'API est encore rendu au JavaScript (`get_api_token`), qui appelle l'API lui-même. Un script injecté dans la WebView pourrait donc confirmer une action par l'API puis la faire lancer ; elle resterait tracée dans l'historique et limitée à la liste blanche. Le risque est contenu par une CSP stricte (aucun script externe). Faire passer les appels par Rust supprimera cette limite.
+- ➕ Le jeton d'API n'est jamais rendu au JavaScript : l'interface appelle l'API par les commandes natives `api_request` et `api_stream`, qui n'acceptent que les chemins `/api/v1/` et `/actuator/`, visent l'adresse des réglages (sur ce PC seulement) et joignent le jeton tiré du coffre. L'écran des réglages sait seulement si un jeton est enregistré (`has_api_token`).
+- ➖ Limite connue : un script injecté dans la WebView ne peut plus lire ni emporter le jeton, mais tant qu'il tourne dans la fenêtre il peut appeler ces commandes comme l'interface, donc confirmer une action puis la faire lancer ; elle resterait tracée dans l'historique et limitée à la liste blanche. Le risque est contenu par une CSP stricte (aucun script externe).

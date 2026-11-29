@@ -1,16 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useHwei } from "../hooks/useHwei";
+import { MEMORY_CATEGORY_LABEL as CATEGORIES } from "../lib/actionDetails";
 import { formatDateTime } from "../lib/format";
 import { errorMessage } from "../lib/platform";
 import type { Memory, MemoryCategory } from "../lib/types";
-
-const CATEGORIES: Record<MemoryCategory, string> = {
-  PREFERENCE: "Préférence",
-  PERSONNE: "Personne",
-  PROJET: "Projet",
-  ETUDES: "Études",
-  AUTRE: "Autre",
-};
 
 /** « Ce que Hwei sait de moi » : tout est visible, modifiable et supprimable. */
 export function MemoryView() {

@@ -57,6 +57,7 @@ class ChatService implements DisposableBean {
         UUID lockedId = conversationId;
         try {
             List<HistoryEntry> history = conversationId == null ? List.of() : conversations.recentHistory(conversationId);
+            boolean externalContentRead = conversationId != null && conversations.externalContentRead(conversationId);
             ConversationView conversation = conversations.recordUserMessage(conversationId, message);
             if (lockedId == null) {
                 busyConversations.add(conversation.id());
@@ -66,7 +67,7 @@ class ChatService implements DisposableBean {
             var stream = new EventStream(emitter);
             stream.send("conversation", conversation);
             UUID id = conversation.id();
-            executor.execute(() -> answer(id, history, message, stream));
+            executor.execute(() -> answer(id, history, message, externalContentRead, stream));
             return emitter;
         } catch (RuntimeException e) {
             if (lockedId != null) {
@@ -76,10 +77,13 @@ class ChatService implements DisposableBean {
         }
     }
 
-    private void answer(UUID conversationId, List<HistoryEntry> history, String message, EventStream stream) {
+    private void answer(UUID conversationId, List<HistoryEntry> history, String message, boolean externalContentRead,
+                        EventStream stream) {
         try {
-            Assistant.Reply reply = assistant.respond(new Assistant.Request(conversationId, history, message), stream);
-            MessageView saved = conversations.recordAssistantMessage(conversationId, reply.text(), reply.agent());
+            Assistant.Reply reply = assistant.respond(
+                    new Assistant.Request(conversationId, history, message, externalContentRead), stream);
+            MessageView saved = conversations.recordAssistantMessage(conversationId, reply.text(), reply.agent(),
+                    reply.externalContentRead());
             stream.send("message", saved);
         } catch (UserFacingException e) {
             log.info("Réponse impossible : {}", e.getMessage());
