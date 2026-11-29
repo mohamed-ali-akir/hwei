@@ -78,7 +78,7 @@ public class OllamaAgentRunner implements AgentRunner {
 
         boolean retried = false;
         for (int iteration = 0; iteration < maxIterations; iteration++) {
-            context.calls().acquire();
+            context.beforeModelCall();
             long started = System.nanoTime();
             JsonNode response = call(agent, messages, tools);
             log.debug("Ollama [{}] étape {} : {} ms, {} tokens lus, {} générés, chargement {} ms", agent.name(), iteration + 1,

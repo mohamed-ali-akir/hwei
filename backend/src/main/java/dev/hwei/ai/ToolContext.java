@@ -22,6 +22,19 @@ public record ToolContext(UUID conversationId, ProgressListener progress, CallBu
         this(conversationId, progress, new CallBudget(MAX_CALLS_PER_MESSAGE), new AtomicBoolean());
     }
 
+    /**
+     * À appeler avant chaque appel au modèle : arrête le travail si la demande a expiré, puis décompte
+     * un appel du plafond.
+     *
+     * @throws UserFacingException si la demande a expiré ou si le plafond est atteint
+     */
+    public void beforeModelCall() {
+        if (progress.cancelled()) {
+            throw new UserFacingException("Délai dépassé : la demande a été arrêtée. Essaie de la découper.");
+        }
+        calls.acquire();
+    }
+
     /** Appelé par {@link Untrusted#wrap(ToolContext, String, String)}. */
     public void markExternalContent() {
         external.set(true);

@@ -104,12 +104,22 @@ class ChatService implements DisposableBean {
 
         private final SseEmitter emitter;
         private final AtomicBoolean open = new AtomicBoolean(true);
+        /** Le délai du flux est le budget de la demande : une fois dépassé, les agents s'arrêtent. */
+        private final AtomicBoolean expired = new AtomicBoolean(false);
 
         EventStream(SseEmitter emitter) {
             this.emitter = emitter;
             emitter.onCompletion(() -> open.set(false));
-            emitter.onTimeout(() -> open.set(false));
+            emitter.onTimeout(() -> {
+                open.set(false);
+                expired.set(true);
+            });
             emitter.onError(e -> open.set(false));
+        }
+
+        @Override
+        public boolean cancelled() {
+            return expired.get();
         }
 
         @Override

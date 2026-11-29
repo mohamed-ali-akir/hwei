@@ -1,6 +1,7 @@
 package dev.hwei.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.hwei.support.FakeAnthropicServer;
 import dev.hwei.support.IntegrationTest;
@@ -116,6 +117,12 @@ class ChefAssistantIntegrationTest {
     UsageService usage;
 
     @Autowired
+    AgentRunner runner;
+
+    @Autowired
+    dev.hwei.config.HweiProperties properties;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     TestApi api;
@@ -215,6 +222,54 @@ class ChefAssistantIntegrationTest {
         // Les consignes système désignent cette balise comme non fiable.
         assertThat(anthropic.requests().getFirst().get("system").get(0).get("text").asString())
                 .contains("<contenu_externe>");
+    }
+
+    @Test
+    void uneDemandeExpireeArreteLesAgentsAvantLAppelSuivantAuModele() {
+        var expired = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var listener = new dev.hwei.assistant.ProgressListener() {
+            @Override
+            public void onProgress(String agent, String detail) {
+            }
+
+            @Override
+            public void onActionProposed(dev.hwei.action.PendingActionView action) {
+            }
+
+            @Override
+            public boolean cancelled() {
+                return expired.get();
+            }
+        };
+        // L'outil simule le délai du flux SSE qui expire pendant que l'agent travaille.
+        AgentTool slow = new AgentTool() {
+            @Override
+            public String name() {
+                return "slow";
+            }
+
+            @Override
+            public String description() {
+                return "Outil lent.";
+            }
+
+            @Override
+            public Map<String, Object> inputSchema() {
+                return Schemas.object(Map.of(), List.of());
+            }
+
+            @Override
+            public String call(ToolInput input, ToolContext context) {
+                expired.set(true);
+                return "fini";
+            }
+        };
+        anthropic.replyToolUse("toolu_1", "slow", Map.of()).replyText("Jamais demandé.");
+        var agent = new AgentDefinition("test", "Agent de test.", List.of(slow), properties.ai().chef());
+
+        assertThatThrownBy(() -> runner.run(agent, List.of(), "Va", new ToolContext(null, listener)))
+                .isInstanceOf(dev.hwei.common.UserFacingException.class).hasMessageContaining("Délai dépassé");
+        assertThat(anthropic.requests()).hasSize(1);
     }
 
     @Test
