@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelInfo {
@@ -50,11 +51,23 @@ pub fn is_installed(dir: &Path, model: &ModelInfo) -> bool {
     fs::metadata(path(dir, model)).map(|m| m.len() == model.size).unwrap_or(false)
 }
 
+/// Délais du téléchargement : connexion et en-têtes rapides, et une limite globale (190 Mo en une heure,
+/// soit 53 ko/s) pour qu'un téléchargement bloqué ne garde pas le verrou « téléchargement en cours » à vie.
+fn agent() -> ureq::Agent {
+    ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_recv_response(Some(Duration::from_secs(30)))
+            .timeout_global(Some(Duration::from_secs(60 * 60)))
+            .build(),
+    )
+}
+
 /// Télécharge le modèle ; `progress` reçoit (octets reçus, taille totale).
 pub fn download(dir: &Path, model: &ModelInfo, progress: &mut dyn FnMut(u64, u64)) -> Result<PathBuf, String> {
     fs::create_dir_all(dir).map_err(|e| format!("Dossier des modèles inaccessible : {e}"))?;
     let url = format!("{BASE_URL}{}", model.file);
-    let mut response = ureq::get(&url).call().map_err(|e| format!("Téléchargement impossible : {e}"))?;
+    let mut response = agent().get(&url).call().map_err(|e| format!("Téléchargement impossible : {e}"))?;
     let reader = response.body_mut().with_config().limit(model.size + 1).reader();
     install_from(dir, model, reader, progress)
 }

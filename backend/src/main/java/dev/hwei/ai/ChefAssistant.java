@@ -131,7 +131,10 @@ public class ChefAssistant implements Assistant {
             String instruction = input.requireString("instruction", 4000);
             context.progress().onProgress(specialist.label(), instruction);
             String withDate = Prompts.withContext(ZonedDateTime.now(clock), "", instruction);
-            return runner.run(definition, List.of(), withDate, context);
+            String report = runner.run(definition, List.of(), withDate, context);
+            // Un compte rendu rédigé après la lecture d'un mail ou d'un agenda peut recopier une consigne
+            // piégée : le chef le reçoit alors encadré comme non fiable, comme le contenu d'origine.
+            return context.externalContentRead() ? Untrusted.wrap("agent_" + specialist.name(), report) : report;
         }
     }
 }

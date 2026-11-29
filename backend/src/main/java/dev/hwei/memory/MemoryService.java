@@ -61,6 +61,11 @@ public class MemoryService implements MemoryContext {
         return MemoryView.of(fact);
     }
 
+    @Transactional(readOnly = true)
+    public MemoryView get(UUID id) {
+        return MemoryView.of(repository.findById(id).orElseThrow(() -> new NotFoundException("Souvenir introuvable")));
+    }
+
     @Transactional
     public void forget(UUID id) {
         repository.delete(repository.findById(id).orElseThrow(() -> new NotFoundException("Souvenir introuvable")));

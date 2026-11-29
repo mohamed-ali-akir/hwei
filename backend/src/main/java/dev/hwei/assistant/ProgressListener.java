@@ -20,4 +20,12 @@ public interface ProgressListener {
 
     /** Un agent propose une action qui attend la confirmation de l'utilisateur. */
     void onActionProposed(PendingActionView action);
+
+    /**
+     * Vrai quand la demande a dépassé son délai : les agents s'arrêtent avant le prochain appel au modèle
+     * au lieu de continuer à travailler (et à coûter) pour une réponse que personne n'attend plus.
+     */
+    default boolean cancelled() {
+        return false;
+    }
 }
