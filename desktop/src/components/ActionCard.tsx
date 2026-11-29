@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { actionDetails } from "../lib/actionDetails";
 import { errorMessage } from "../lib/platform";
 import type { PendingAction } from "../lib/types";
 import { useHwei } from "../hooks/useHwei";
@@ -12,35 +13,28 @@ const STATUS_LABEL: Record<PendingAction["status"], string> = {
   EXPIRED: "Expirée",
 };
 
-/** Détails utiles à relire avant de confirmer (destinataires et texte d'un mail, horaires…). */
+/** Détails utiles à relire avant de confirmer (destinataires et texte d'un mail, notes d'une tâche, adresse…). */
 function Details({ action }: { action: PendingAction }) {
-  const p = action.payload;
-  if (action.kind === "mail.send") {
-    return (
-      <div className="action-details">
-        <div>
-          <strong>À :</strong> {(p.to as string[] | undefined)?.join(", ")}
-        </div>
-        <div>
-          <strong>Objet :</strong> {String(p.subject ?? "")}
-        </div>
-        <pre>{String(p.body ?? "")}</pre>
-      </div>
-    );
+  const details = actionDetails(action);
+  if (details.length === 0) {
+    return null;
   }
-  if (action.kind === "calendar.create_event") {
-    return (
-      <div className="action-details">
-        {p.location ? (
-          <div>
-            <strong>Lieu :</strong> {String(p.location)}
+  return (
+    <div className="action-details">
+      {details.map(({ label, value, long }) =>
+        long ? (
+          <div key={label}>
+            <strong>{label} :</strong>
+            <pre>{value}</pre>
           </div>
-        ) : null}
-        {p.description ? <pre>{String(p.description)}</pre> : null}
-      </div>
-    );
-  }
-  return null;
+        ) : (
+          <div key={label}>
+            <strong>{label} :</strong> {value}
+          </div>
+        ),
+      )}
+    </div>
+  );
 }
 
 export function ActionCard({ action, onChange }: { action: PendingAction; onChange: (action: PendingAction) => void }) {
