@@ -11,7 +11,7 @@ Les outils des agents se rangent en trois catégories :
 | Catégorie | Exemples | Règle |
 |---|---|---|
 | **Lecture** | lire l'agenda, chercher des mails | exécution directe |
-| **Interne et réversible** | créer ou terminer une tâche, retenir ou oublier un souvenir | exécution directe : visible et modifiable dans l'appli ; **action en attente** si un contenu externe (mail, agenda) a été lu pendant le même message |
+| **Interne et réversible** | créer ou terminer une tâche, retenir ou oublier un souvenir | exécution directe : visible et modifiable dans l'appli ; **action en attente** si un contenu externe (mail, agenda) a été lu pendant ce message ou un message précédent de la conversation (une réponse peut recopier une consigne piégée, qui revient dans l'historique) |
 | **Externe** | envoyer un mail, créer ou supprimer un événement, agir sur le PC | **action en attente** : carte avec les détails dans l'interface, exécution seulement après « Confirmer » |
 
 De plus :

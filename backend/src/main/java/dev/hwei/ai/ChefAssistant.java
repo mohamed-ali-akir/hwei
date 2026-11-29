@@ -93,8 +93,14 @@ public class ChefAssistant implements Assistant {
             log.warn("Impossible de charger les souvenirs", e);
         }
         String input = Prompts.withContext(ZonedDateTime.now(clock), memories, request.message());
-        String text = runner.run(definition(), history, input, new ToolContext(request.conversationId(), progress));
-        return new Reply(text, AGENT);
+        var context = new ToolContext(request.conversationId(), progress);
+        if (request.externalContentRead()) {
+            // Une réponse précédente a pu recopier une consigne piégée : elle est dans l'historique,
+            // donc les écritures de ce message passent aussi par une confirmation.
+            context.markExternalContent();
+        }
+        String text = runner.run(definition(), history, input, context);
+        return new Reply(text, AGENT, context.externalContentRead());
     }
 
     /** Outil du chef qui fait travailler un spécialiste sur une consigne. */
