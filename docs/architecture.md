@@ -27,7 +27,7 @@
 │ usage  ─► coûts et budget mensuel                    │
 └───────────┬──────────────────────────────────────────┘
             ▼
-        PostgreSQL (Flyway : V1 conversations … V5 mémoire)
+        PostgreSQL (Flyway : V1 conversations … V7 contenu externe)
 ```
 
 ## Modules du backend
