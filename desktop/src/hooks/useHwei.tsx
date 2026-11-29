@@ -2,8 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { HweiApi } from "../lib/api";
 import { DesktopActionRunner } from "../lib/desktopActions";
 import { connectEvents } from "../lib/events";
+import { nativeFetch } from "../lib/nativeFetch";
 import {
   executePcAction,
+  hasToken,
   isTauri,
   loadSettings,
   loadToken,
@@ -54,7 +56,9 @@ const Context = createContext<HweiContext | null>(null);
 
 export function HweiProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
+  // Hors de l'appli seulement : dans l'appli le jeton ne quitte jamais la partie native.
   const [token, setToken] = useState<string | null>(null);
+  const [tokenSaved, setTokenSaved] = useState(false);
   const [status, setStatus] = useState<ConnectionStatus>("loading");
   const [reminder, setReminder] = useState<Task | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -118,19 +122,26 @@ export function HweiProvider({ children }: { children: ReactNode }) {
   }, [speaker]);
 
   useEffect(() => {
-    void Promise.all([loadSettings(), loadToken()]).then(([loadedSettings, loadedToken]) => {
-      setSettings(loadedSettings);
-      setToken(loadedToken);
-      if (!loadedToken) {
-        setStatus("needs-token");
-      }
-    });
+    void Promise.all([loadSettings(), loadToken(), hasToken().catch(() => false)]).then(
+      ([loadedSettings, loadedToken, saved]) => {
+        setSettings(loadedSettings);
+        setToken(loadedToken);
+        setTokenSaved(saved);
+        if (!saved) {
+          setStatus("needs-token");
+        }
+      },
+    );
   }, []);
 
-  const api = useMemo(
-    () => (settings && token ? new HweiApi(settings.backendUrl, token) : null),
-    [settings?.backendUrl, token],
-  );
+  // Dans l'appli, les requêtes passent par Rust (adresse des réglages, jeton du coffre) : baseUrl reste vide.
+  // L'API est recréée quand l'adresse change, pour relancer la connexion.
+  const api = useMemo(() => {
+    if (!settings || !tokenSaved) {
+      return null;
+    }
+    return isTauri() ? new HweiApi("", null, nativeFetch) : token ? new HweiApi(settings.backendUrl, token) : null;
+  }, [settings?.backendUrl, token, tokenSaved]);
 
   // Vérifie la connexion, puis garde le flux d'événements ouvert tant que l'API est la même.
   useEffect(() => {
@@ -195,7 +206,10 @@ export function HweiProvider({ children }: { children: ReactNode }) {
 
   const updateToken = useCallback(async (next: string) => {
     await saveToken(next);
-    setToken(next.trim());
+    if (!isTauri()) {
+      setToken(next.trim());
+    }
+    setTokenSaved(true);
     setStatus("loading");
   }, []);
 

@@ -9,10 +9,10 @@
 │  │ Interface React  │ ◄───────► │ Rust             │ │──► VS Code, docker, navigateur
 │  │ chat, tâches,    │   (IPC)   │ réglages, coffre │ │    (liste blanche, sans shell)
 │  │ mémoire, réglages│           │ actions PC       │ │
-│  └────────┬─────────┘           └──────────────────┘ │
-└───────────┼──────────────────────────────────────────┘
-            │ HTTP + SSE, jeton Bearer, 127.0.0.1
-┌───────────▼──────── Backend Spring Boot ─────────────┐
+│  └──────────────────┘           └────────┬─────────┘ │
+└──────────────────────────────────────────┼───────────┘
+   HTTP + SSE, jeton du coffre, 127.0.0.1 │
+┌──────────────────── Backend Spring Boot ─▼───────────┐
 │ chat ─► RoutingAssistant : règles rapides (sans IA)  │
 │           └─► ChefAssistant (Ollama ou Claude)       │
 │           │ AgentRunner (boucle d'outils, SDK Claude)│
