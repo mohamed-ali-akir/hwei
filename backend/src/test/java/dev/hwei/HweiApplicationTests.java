@@ -8,12 +8,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @IntegrationTest
 class HweiApplicationTests {
 
     @Autowired
     Environment environment;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     TestApi api;
 
@@ -40,6 +44,12 @@ class HweiApplicationTests {
         assertThat(api.getWithoutToken("/v3/api-docs").status()).isEqualTo(404);
         assertThat(api.get("/v3/api-docs").status()).isEqualTo(404);
         assertThat(api.getWithoutToken("/swagger-ui.html").status()).isEqualTo(404);
+    }
+
+    @Test
+    void lesListesOntLeurIndex() {
+        assertThat(jdbc.queryForList("select indexname from pg_indexes where schemaname = current_schema()", String.class))
+                .contains("idx_task_done", "idx_memory_fact_updated_at", "idx_pending_action_executor_status");
     }
 
     @Test
