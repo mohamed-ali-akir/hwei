@@ -2,12 +2,14 @@
 //! exécution locale des actions PC confirmées et voix (« Hey Hwei », appuyer pour parler).
 
 mod actions;
+mod approval;
 mod secrets;
 mod settings;
 mod voice;
 
 use serde::Serialize;
 use settings::{Settings, VoiceMode};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -26,6 +28,8 @@ struct AppState {
     shortcuts: Mutex<(Option<Shortcut>, Option<Shortcut>)>,
     voice: voice::Voice,
     downloading: AtomicBool,
+    /// Actions PC déjà lancées par cette appli (identifiants), pour ne jamais en lancer une deux fois.
+    executed: Mutex<HashSet<String>>,
 }
 
 const MAIN_WINDOW: &str = "main";
@@ -159,19 +163,41 @@ fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
-/// Exécute une action PC déjà confirmée, après vérification contre la liste blanche locale.
+/// Relit l'action chez le backend, avec le jeton gardé côté Rust, sans bloquer l'interface.
+async fn fetch_approved_action(backend: String, action_id: String) -> Result<approval::ApprovedAction, String> {
+    let id = action_id.clone();
+    let action = tauri::async_runtime::spawn_blocking(move || {
+        let token = secrets::get_token()?.ok_or("Jeton d'API absent : renseigne-le dans les réglages")?;
+        approval::fetch(&backend, &token, &id)
+    })
+    .await
+    .map_err(|e| format!("Vérification interrompue : {e}"))??;
+    approval::check(&action_id, &action)
+}
+
+/// Exécute une action PC confirmée. L'interface ne donne que l'identifiant : l'action est relue chez le
+/// backend (type, contenu, statut « confirmée »), puis revérifiée contre la liste blanche locale.
 #[tauri::command]
-fn execute_pc_action(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    kind: String,
-    payload: serde_json::Value,
-) -> Result<String, String> {
+async fn execute_pc_action(app: AppHandle, action_id: String) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    // Une même action n'est lancée qu'une fois par cette appli, même si l'interface la redemande.
+    let first_time = state.executed.lock().expect("verrou des actions").insert(action_id.clone());
+    if !first_time {
+        return Err("Cette action a déjà été lancée sur ce PC".into());
+    }
     let settings = state.settings.lock().expect("verrou des réglages").clone();
+    let action = match fetch_approved_action(settings.backend_url.clone(), action_id.clone()).await {
+        Ok(action) => action,
+        Err(error) => {
+            // Pas encore confirmée ou backend injoignable : on pourra réessayer plus tard.
+            state.executed.lock().expect("verrou des actions").remove(&action_id);
+            return Err(error);
+        }
+    };
     let launcher = actions::SystemLauncher {
         open: |url: &str| app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string()),
     };
-    actions::execute(&settings, &kind, &payload, &launcher)
+    actions::execute(&settings, &action.kind, &action.payload, &launcher)
 }
 
 #[derive(Serialize)]
@@ -282,6 +308,7 @@ pub fn run() {
                 shortcuts: Mutex::new((None, None)),
                 voice,
                 downloading: AtomicBool::new(false),
+                executed: Mutex::new(HashSet::new()),
             });
             let state = app.state::<AppState>();
             match register_shortcuts(app.handle(), &loaded) {

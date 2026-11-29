@@ -24,4 +24,5 @@ De plus :
 - ➕ Aucune action externe sans accord explicite, même si le modèle est trompé.
 - ➕ Historique des actions validées ou refusées, donc auditable.
 - ➖ Un clic de plus pour l'utilisateur.
-- ➖ Limite connue : la commande native `execute_pc_action` ne revérifie pas l'état de l'action auprès du backend. Un script injecté dans la WebView pourrait déclencher une action **de la liste blanche** sans confirmation. Le risque est contenu par une CSP stricte (aucun script externe) et par la liste blanche elle-même.
+- ➕ La commande native `execute_pc_action` ne reçoit que l'identifiant de l'action : elle la relit chez le backend avec le jeton gardé côté Rust, n'accepte qu'une action exécutée par le PC au statut « confirmée », prend le type et le contenu dans la réponse du backend, et ne lance jamais deux fois la même action.
+- ➖ Limite connue : le jeton d'API est encore rendu au JavaScript (`get_api_token`), qui appelle l'API lui-même. Un script injecté dans la WebView pourrait donc confirmer une action par l'API puis la faire lancer ; elle resterait tracée dans l'historique et limitée à la liste blanche. Le risque est contenu par une CSP stricte (aucun script externe). Faire passer les appels par Rust supprimera cette limite.
