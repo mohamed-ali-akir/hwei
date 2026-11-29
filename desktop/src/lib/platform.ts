@@ -130,11 +130,12 @@ export async function openUrl(url: string): Promise<void> {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
-export async function executePcAction(kind: string, payload: Record<string, unknown>): Promise<string> {
+/** La partie native relit l'action chez le backend et ne lance qu'une action confirmée. */
+export async function executePcAction(actionId: string): Promise<string> {
   if (!isTauri()) {
     throw new Error("Les actions sur le PC ne sont possibles que dans l'appli Hwei");
   }
-  return invoke<string>("execute_pc_action", { kind, payload });
+  return invoke<string>("execute_pc_action", { actionId });
 }
 
 export async function notify(title: string, body: string): Promise<void> {
