@@ -72,22 +72,26 @@ export const isTauri = (): boolean => typeof window !== "undefined" && "__TAURI_
 const SETTINGS_KEY = "hwei.settings";
 const TOKEN_KEY = "hwei.token";
 
-function readLocal<T>(key: string, fallback: T): T {
+function readLocal<T>(key: string, fallback: T, storage: () => Storage = () => localStorage): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = storage().getItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
   }
 }
 
-function writeLocal(key: string, value: unknown): void {
+function writeLocal(key: string, value: unknown, storage: () => Storage = () => localStorage): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    storage().setItem(key, JSON.stringify(value));
   } catch {
     // stockage indisponible (navigation privée) : réglage gardé pour la session seulement
   }
 }
+
+// Hors de l'appli (npm run dev), le jeton reste le temps de l'onglet : jamais en clair et pour toujours
+// dans localStorage, où n'importe quel script de la même origine le relirait plus tard.
+const session = () => sessionStorage;
 
 export async function loadSettings(): Promise<Settings> {
   if (isTauri()) {
@@ -110,7 +114,17 @@ export async function loadToken(): Promise<string | null> {
   if (isTauri()) {
     return invoke<string | null>("get_api_token");
   }
-  return readLocal<string | null>(TOKEN_KEY, null);
+  const legacy = readLocal<string | null>(TOKEN_KEY, null);
+  if (legacy) {
+    // Ancien emplacement : le jeton passe dans la session et quitte localStorage.
+    writeLocal(TOKEN_KEY, legacy, session);
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      // stockage indisponible : rien à nettoyer
+    }
+  }
+  return readLocal<string | null>(TOKEN_KEY, null, session);
 }
 
 export async function saveToken(token: string): Promise<void> {
@@ -120,7 +134,7 @@ export async function saveToken(token: string): Promise<void> {
   if (token.trim().length < 32) {
     throw new Error("Le jeton doit faire au moins 32 caractères (valeur de HWEI_API_TOKEN)");
   }
-  writeLocal(TOKEN_KEY, token.trim());
+  writeLocal(TOKEN_KEY, token.trim(), session);
 }
 
 export async function openUrl(url: string): Promise<void> {
