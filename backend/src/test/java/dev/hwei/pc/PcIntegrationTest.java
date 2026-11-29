@@ -76,6 +76,21 @@ class PcIntegrationTest {
     }
 
     @Test
+    void laCarteDeConfirmationMontreLAdresseEntiereEtLeSite() {
+        String url = "https://site-legitime.fr/" + "a".repeat(300) + "?suite=https://pirate.example";
+
+        tool("propose_open_url").call(new ToolInput(Map.of("url", url)), ToolContext.background());
+
+        var pending = actions.listOpen().stream().filter(a -> a.kind().equals("pc.open_url")).findFirst().orElseThrow();
+        assertThat(pending.summary()).contains(url).endsWith("(site : site-legitime.fr)");
+
+        // Une adresse trop longue pour être lue en entier sur la carte est refusée.
+        assertThatThrownBy(() -> tool("propose_open_url").call(new ToolInput(Map.of(
+                "url", "https://site.fr/" + "a".repeat(PcSpecialist.MAX_URL))), ToolContext.background()))
+                .isInstanceOf(ToolException.class);
+    }
+
+    @Test
     void unCatalogueAvecDesNomsDangereuxEstRefuse() {
         var response = api.put("/api/v1/pc/catalog", Map.of(
                 "projects", List.of(Map.of("name", "a & del C:\\*")), "profiles", List.of()));
