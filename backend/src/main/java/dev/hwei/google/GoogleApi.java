@@ -1,5 +1,6 @@
 package dev.hwei.google;
 
+import dev.hwei.common.Logs;
 import java.net.URI;
 import java.util.function.Function;
 import org.slf4j.Logger;
@@ -55,7 +56,7 @@ public class GoogleApi {
             return parse(callWithRetry(call));
         } catch (RestClientResponseException e) {
             int status = e.getStatusCode().value();
-            log.warn("Erreur Google {} : {}", status, e.getResponseBodyAsString());
+            log.warn("Erreur Google {} : {}", status, Logs.body(e.getResponseBodyAsString()));
             throw new GoogleApiException(switch (status) {
                 case 403 -> "Accès refusé par Google (droits insuffisants ou quota atteint)";
                 case 404 -> "Élément introuvable chez Google";

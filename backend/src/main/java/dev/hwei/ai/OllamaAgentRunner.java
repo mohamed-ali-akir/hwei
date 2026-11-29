@@ -1,5 +1,6 @@
 package dev.hwei.ai;
 
+import dev.hwei.common.Logs;
 import dev.hwei.common.UserFacingException;
 import dev.hwei.config.HweiProperties;
 import dev.hwei.usage.TokenCounts;
@@ -142,7 +143,7 @@ public class OllamaAgentRunner implements AgentRunner {
                 return json.readValue(node.asString(), MAP);
             }
         } catch (RuntimeException e) {
-            log.debug("Arguments d'outil illisibles : {}", node);
+            log.debug("Arguments d'outil illisibles : {}", Logs.body(String.valueOf(node)));
         }
         return Map.of();
     }
@@ -182,7 +183,7 @@ public class OllamaAgentRunner implements AgentRunner {
                     + config.model() + " ».");
         }
         if (response.statusCode() >= 400) {
-            log.error("Ollama a répondu {} pour l'agent {} : {}", response.statusCode(), agent.name(), response.body());
+            log.error("Ollama a répondu {} pour l'agent {} : {}", response.statusCode(), agent.name(), Logs.body(response.body()));
             throw new UserFacingException("Le modèle local a renvoyé une erreur. Les détails sont dans les journaux du serveur.");
         }
         return json.readTree(response.body());
