@@ -40,10 +40,11 @@ management:
       show-details: never
 
 springdoc:
+  # Documentation de l'API (Swagger UI) : désactivée par défaut, elle décrit toute l'API sans jeton.
   api-docs:
-    enabled: ${HWEI_API_DOCS:true}
+    enabled: ${HWEI_API_DOCS:false}
   swagger-ui:
-    enabled: ${HWEI_API_DOCS:true}
+    enabled: ${HWEI_API_DOCS:false}
 
 hwei:
   security:

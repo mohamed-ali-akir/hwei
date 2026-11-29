@@ -36,6 +36,7 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        // Documentation publique seulement si HWEI_API_DOCS=true (désactivée par défaut).
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Retour du navigateur après la connexion Google : protégé par le paramètre state.
                         .requestMatchers(HttpMethod.GET, "/api/v1/integrations/google/callback").permitAll()

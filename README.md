@@ -65,7 +65,7 @@ Détails et schémas : [docs/architecture.md](docs/architecture.md) · Décision
    cd backend && ./mvnw spring-boot:test-run -Dspring-boot.test-run.main-class=dev.hwei.LocalHweiApplication
    ```
 
-   L'API écoute sur `http://127.0.0.1:8080`, uniquement en local. Documentation interactive : `/swagger-ui.html`.
+   L'API écoute sur `http://127.0.0.1:8080`, uniquement en local. Documentation interactive : `/swagger-ui.html`, après avoir mis `HWEI_API_DOCS=true` dans `.env` (désactivée par défaut).
 
 3. **Lancer l'appli PC** :
 
