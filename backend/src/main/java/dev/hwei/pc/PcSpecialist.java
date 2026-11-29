@@ -67,6 +67,8 @@ public class PcSpecialist {
     }
 
     /** N'accepte que des URL http(s) absolues, sans identifiants intégrés. */
+    static final int MAX_URL = 400;
+
     static String validateUrl(String raw) {
         try {
             URI uri = new URI(raw);
@@ -237,8 +239,11 @@ public class PcSpecialist {
                 if (catalog.current().updatedAt() == null) {
                     throw new ToolException("L'appli PC n'est pas connectée");
                 }
-                String url = validateUrl(input.requireString("url", 2000));
-                return propose(context, OPEN_URL, "Ouvrir " + url, Map.of("url", url));
+                // Assez court pour que la carte de confirmation (500 caractères) montre l'adresse en entier,
+                // avec le site en clair : on ne confirme pas une adresse dont la fin serait cachée.
+                String url = validateUrl(input.requireString("url", MAX_URL));
+                return propose(context, OPEN_URL, "Ouvrir " + url + " (site : " + URI.create(url).getHost() + ")",
+                        Map.of("url", url));
             }
         }
     }

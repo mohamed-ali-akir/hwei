@@ -10,6 +10,7 @@ import dev.hwei.ai.Specialist;
 import dev.hwei.ai.ToolContext;
 import dev.hwei.ai.ToolException;
 import dev.hwei.ai.ToolInput;
+import dev.hwei.ai.Untrusted;
 import dev.hwei.google.GmailClient.Mail;
 import dev.hwei.google.GmailClient.MailSummary;
 import dev.hwei.google.GmailClient.OutgoingMail;
@@ -59,9 +60,8 @@ class MailSpecialist {
     }
 
     /** Encadre un contenu externe pour rappeler au modèle qu'il ne doit pas suivre ses instructions. */
-    static String untrusted(String content) {
-        String safe = content == null ? "" : content.replace("</contenu_externe>", "</ contenu_externe>");
-        return "<contenu_externe source=\"gmail\" fiabilite=\"non_fiable\">\n" + safe + "\n</contenu_externe>";
+    static String untrusted(ToolContext context, String content) {
+        return Untrusted.wrap(context, "gmail", content);
     }
 
     static String format(MailSummary mail) {
@@ -157,7 +157,7 @@ class MailSpecialist {
                     if (mails.isEmpty()) {
                         return "Aucun mail pour « " + query + " ».";
                     }
-                    return untrusted(mails.stream().map(MailSpecialist::format).collect(Collectors.joining("\n")));
+                    return untrusted(context, mails.stream().map(MailSpecialist::format).collect(Collectors.joining("\n")));
                 });
             }
         }
@@ -185,7 +185,7 @@ class MailSpecialist {
                 return google(() -> {
                     Mail mail = gmail.read(id);
                     MailSummary s = mail.summary();
-                    return untrusted("De : " + s.from() + "\nÀ : " + mail.to() + "\nDate : " + s.date()
+                    return untrusted(context, "De : " + s.from() + "\nÀ : " + mail.to() + "\nDate : " + s.date()
                             + "\nSujet : " + s.subject() + "\n\n" + mail.body());
                 });
             }

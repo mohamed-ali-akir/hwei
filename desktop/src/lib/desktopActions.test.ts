@@ -32,7 +32,8 @@ describe("DesktopActionRunner", () => {
 
     await new DesktopActionRunner(api, execute).handle(action());
 
-    expect(execute).toHaveBeenCalledWith("pc.open_project", { project: "Hwei" });
+    // Seul l'identifiant part vers la partie native, qui relit l'action chez le backend.
+    expect(execute).toHaveBeenCalledWith("a1");
     expect(api.reportResult).toHaveBeenCalledWith("a1", true, "Projet ouvert");
   });
 
@@ -63,6 +64,17 @@ describe("DesktopActionRunner", () => {
     await runner.handle(action());
     finish("ok");
     await first;
+
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("ne relance pas une action déjà traitée si son événement revient", async () => {
+    const execute = vi.fn().mockResolvedValue("ok");
+    const runner = new DesktopActionRunner(fakeApi(), execute);
+
+    await runner.handle(action());
+    await runner.handle(action());
+    await runner.catchUp();
 
     expect(execute).toHaveBeenCalledTimes(1);
   });

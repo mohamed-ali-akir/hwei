@@ -1,15 +1,19 @@
 import { ApiError, type HweiApi } from "./api";
 import type { PendingAction } from "./types";
 
-export type Executor = (kind: string, payload: Record<string, unknown>) => Promise<string>;
+/**
+ * Lance l'action sur le PC. Seul l'identifiant est transmis : la partie native relit l'action chez le
+ * backend et refuse tout ce qui n'est pas confirmé.
+ */
+export type Executor = (actionId: string) => Promise<string>;
 
 /**
  * Exécute sur ce PC les actions confirmées par l'utilisateur, puis en rend compte au backend.
- * Une action n'est jamais lancée deux fois en parallèle ; si une autre fenêtre l'a déjà traitée,
- * le backend répond 409 et on l'ignore.
+ * Une action n'est jamais lancée deux fois par cette fenêtre, même si son événement revient pendant
+ * le compte rendu ; si une autre fenêtre l'a déjà traitée, le backend répond 409 et on l'ignore.
  */
 export class DesktopActionRunner {
-  private readonly inFlight = new Set<string>();
+  private readonly started = new Set<string>();
 
   constructor(
     private readonly api: HweiApi,
@@ -18,14 +22,14 @@ export class DesktopActionRunner {
   ) {}
 
   async handle(action: PendingAction): Promise<void> {
-    if (action.executor !== "DESKTOP" || action.status !== "APPROVED" || this.inFlight.has(action.id)) {
+    if (action.executor !== "DESKTOP" || action.status !== "APPROVED" || this.started.has(action.id)) {
       return;
     }
-    this.inFlight.add(action.id);
+    this.started.add(action.id);
     let success = true;
     let detail: string;
     try {
-      detail = await this.execute(action.kind, action.payload);
+      detail = await this.execute(action.id);
     } catch (error) {
       success = false;
       detail = typeof error === "string" ? error : error instanceof Error ? error.message : "Échec de l'action";
@@ -37,8 +41,6 @@ export class DesktopActionRunner {
       if (!(error instanceof ApiError && error.status === 409)) {
         throw error;
       }
-    } finally {
-      this.inFlight.delete(action.id);
     }
   }
 
