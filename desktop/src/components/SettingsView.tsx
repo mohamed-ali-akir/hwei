@@ -142,8 +142,15 @@ export function SettingsView() {
         <h2>Connexion au serveur</h2>
         <label>
           Adresse du serveur Hwei
-          <input value={draft.backendUrl} onChange={(e) => setDraft({ ...draft, backendUrl: e.target.value })} />
+          <input value={draft.backendUrl} placeholder="http://127.0.0.1:8080"
+            onChange={(e) => setDraft({ ...draft, backendUrl: e.target.value })} />
         </label>
+        {isTauri() && (
+          <p className="muted small">
+            Le serveur doit tourner sur ce PC : seules les adresses http://127.0.0.1:… et http://localhost:… sont acceptées,
+            pour que le jeton ne parte jamais vers une autre machine. L'iPhone, lui, passe par Tailscale (docs/iphone.md).
+          </p>
+        )}
         <label>
           Jeton d'API (valeur de HWEI_API_TOKEN dans .env)
           <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)}
