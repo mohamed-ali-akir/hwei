@@ -47,6 +47,30 @@ class HweiApplicationTests {
     }
 
     @Test
+    void corsNAutoriseQueLesOriginesDeLAppli() throws Exception {
+        var http = java.net.http.HttpClient.newHttpClient();
+        var url = java.net.URI.create("http://127.0.0.1:" + environment.getRequiredProperty("local.server.port")
+                + "/api/v1/conversations");
+        for (String origin : java.util.List.of("http://tauri.localhost", "https://pirate.example")) {
+            var preflight = java.net.http.HttpRequest.newBuilder(url)
+                    .method("OPTIONS", java.net.http.HttpRequest.BodyPublishers.noBody())
+                    .header("Origin", origin)
+                    .header("Access-Control-Request-Method", "GET")
+                    .header("Access-Control-Request-Headers", "authorization")
+                    .build();
+
+            var response = http.send(preflight, java.net.http.HttpResponse.BodyHandlers.discarding());
+
+            var allowed = response.headers().firstValue("Access-Control-Allow-Origin");
+            if (origin.contains("pirate")) {
+                assertThat(allowed).as(origin).isEmpty();
+            } else {
+                assertThat(allowed).as(origin).contains(origin);
+            }
+        }
+    }
+
+    @Test
     void lesListesOntLeurIndex() {
         assertThat(jdbc.queryForList("select indexname from pg_indexes where schemaname = current_schema()", String.class))
                 .contains("idx_task_done", "idx_memory_fact_updated_at", "idx_pending_action_executor_status");
