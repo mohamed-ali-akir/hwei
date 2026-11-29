@@ -40,6 +40,8 @@ public final class FakeGoogleServer implements AutoCloseable {
     private final AtomicInteger tokenCounter = new AtomicInteger();
     public volatile boolean refreshRevoked;
     public volatile int unauthorizedResponsesLeft;
+    /** Nombre de réponses 503 à renvoyer sur l'API (erreur passagère de Google). */
+    public volatile int unavailableResponsesLeft;
     public volatile String eventsJson = "{\"items\":[]}";
     public final Map<String, String> messages = new LinkedHashMap<>();
 
@@ -65,6 +67,7 @@ public final class FakeGoogleServer implements AutoCloseable {
         requests.clear();
         refreshRevoked = false;
         unauthorizedResponsesLeft = 0;
+        unavailableResponsesLeft = 0;
         eventsJson = "{\"items\":[]}";
         messages.clear();
     }
@@ -110,6 +113,11 @@ public final class FakeGoogleServer implements AutoCloseable {
         }
         if (path.equals("/revoke")) {
             respond(exchange, 200, "");
+            return;
+        }
+        if (unavailableResponsesLeft > 0) {
+            unavailableResponsesLeft--;
+            respond(exchange, 503, "{\"error\":{\"code\":503}}");
             return;
         }
         if (unauthorizedResponsesLeft > 0) {
