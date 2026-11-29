@@ -34,9 +34,13 @@ export interface CatalogEntry {
 }
 
 export class HweiApi {
+  /**
+   * @param token jeton Bearer à joindre ; `null` dans l'appli, où la partie native le joint elle-même
+   *   (voir nativeFetch.ts) et où `baseUrl` reste vide.
+   */
   constructor(
     private readonly baseUrl: string,
-    private readonly token: string,
+    private readonly token: string | null,
     private readonly fetchFn: Fetch = (...args) => fetch(...args),
   ) {}
 
@@ -195,7 +199,10 @@ export class HweiApi {
     accept: string,
     signal?: AbortSignal,
   ): Promise<Response> {
-    const headers: Record<string, string> = { Accept: accept, Authorization: `Bearer ${this.token}` };
+    const headers: Record<string, string> = { Accept: accept };
+    if (this.token) {
+      headers.Authorization = `Bearer ${this.token}`;
+    }
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
     }

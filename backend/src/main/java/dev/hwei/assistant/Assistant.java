@@ -10,11 +10,24 @@ public interface Assistant {
     Reply respond(Request request, ProgressListener progress);
 
     /**
-     * @param history les échanges précédents, sans le message en cours
+     * @param history               les échanges précédents, sans le message en cours
+     * @param externalContentRead   vrai si un message précédent de la conversation a lu un contenu externe :
+     *                              une consigne piégée recopiée dans une réponse est alors dans {@code history}
      */
-    record Request(UUID conversationId, List<HistoryEntry> history, String message) {
+    record Request(UUID conversationId, List<HistoryEntry> history, String message, boolean externalContentRead) {
+
+        public Request(UUID conversationId, List<HistoryEntry> history, String message) {
+            this(conversationId, history, message, false);
+        }
     }
 
-    record Reply(String text, String agent) {
+    /**
+     * @param externalContentRead vrai si un contenu externe (mail, agenda) a été lu pour produire la réponse
+     */
+    record Reply(String text, String agent, boolean externalContentRead) {
+
+        public Reply(String text, String agent) {
+            this(text, agent, false);
+        }
     }
 }

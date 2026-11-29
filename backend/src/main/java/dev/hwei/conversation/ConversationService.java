@@ -62,12 +62,31 @@ public class ConversationService {
 
     @Transactional
     public MessageView recordAssistantMessage(UUID conversationId, String content, String agent) {
+        return recordAssistantMessage(conversationId, content, agent, false);
+    }
+
+    /**
+     * @param externalContentRead vrai si la réponse a été rédigée après la lecture d'un contenu externe : la
+     *                            conversation reste alors marquée pour tous les messages suivants
+     */
+    @Transactional
+    public MessageView recordAssistantMessage(UUID conversationId, String content, String agent,
+                                              boolean externalContentRead) {
         Instant now = clock.instant();
         Conversation conversation = require(conversationId);
         conversation.touch(now);
+        if (externalContentRead) {
+            conversation.markExternalContentRead();
+        }
         ChatMessage saved = messages.save(
                 new ChatMessage(conversationId, ChatMessage.Role.ASSISTANT, content, agent, now));
         return MessageView.of(saved);
+    }
+
+    /** Vrai si une réponse de cette conversation a été rédigée après la lecture d'un mail ou d'un agenda. */
+    @Transactional(readOnly = true)
+    public boolean externalContentRead(UUID conversationId) {
+        return require(conversationId).isExternalContentRead();
     }
 
     /** Les derniers échanges, dans l'ordre chronologique, pour donner du contexte au modèle. */
