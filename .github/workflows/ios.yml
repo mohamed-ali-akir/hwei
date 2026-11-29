@@ -21,12 +21,13 @@ jobs:
     name: HweiCore (tests sur Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container: swift:6.0-jammy
+    # Image épinglée par empreinte (swift:6.0-jammy au 20/11/2026).
+    container: swift:6.0-jammy@sha256:ae8eacc602559b7060d5aabdfcdf69f79a9fcaac778162ec1be291b71c018331
     defaults:
       run:
         working-directory: ios/HweiCore
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: swift test --parallel
 
   app:
@@ -38,11 +39,18 @@ jobs:
       run:
         working-directory: ios
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # XcodeGen en version fixe, vérifié par son empreinte, plutôt que la dernière version de Homebrew.
       - name: Génération du projet Xcode
+        env:
+          XCODEGEN_VERSION: "2.49.0"
+          XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
         run: |
-          brew install xcodegen
-          xcodegen generate
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          XCODEGEN=$(find "$RUNNER_TEMP/xcodegen" -type f -name xcodegen -perm -u+x | head -1)
+          "$XCODEGEN" generate
       - name: "Compilation (sans signature, SideStore re-signe l'appli)"
         run: |
           xcodebuild -project Hwei.xcodeproj -scheme Hwei -configuration Release \
@@ -57,12 +65,12 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/Hwei.app Payload/
           zip -qry Hwei.ipa Payload
           ls -lh Hwei.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Hwei-ipa
           path: ios/Hwei.ipa
           retention-days: 30
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: build-log
