@@ -1,5 +1,7 @@
 package dev.hwei.task;
 
+import dev.hwei.action.ActionService;
+import dev.hwei.action.PendingActionView;
 import dev.hwei.ai.AgentTool;
 import dev.hwei.ai.Schemas;
 import dev.hwei.ai.Specialist;
@@ -15,6 +17,7 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -25,7 +28,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Agent « Tâches » : liste, crée, modifie et termine les tâches et rappels.
- * Ces changements restent internes à Hwei et sont réversibles : ils s'appliquent sans confirmation.
+ * Ces changements restent internes à Hwei et sont réversibles : ils s'appliquent sans confirmation,
+ * sauf si un contenu externe (mail, agenda) a été lu pendant le message. Une consigne cachée dans un mail
+ * pourrait sinon créer un rappel piégé ou fermer des tâches : le changement devient alors une proposition.
  */
 @Component
 @Order(10)
@@ -34,10 +39,12 @@ class TaskSpecialist implements Specialist {
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("EEE d MMM yyyy HH:mm", Locale.FRENCH);
 
     private final TaskService tasks;
+    private final ActionService actions;
     private final Clock clock;
 
-    TaskSpecialist(TaskService tasks, Clock clock) {
+    TaskSpecialist(TaskService tasks, ActionService actions, Clock clock) {
         this.tasks = tasks;
+        this.actions = actions;
         this.clock = clock;
     }
 
@@ -105,6 +112,30 @@ class TaskSpecialist implements Specialist {
                                 + "par exemple « dans 10 minutes », « demain à 18 h », « vendredi ».")))
                 .map(ZonedDateTime::toInstant)
                 .orElse(null);
+    }
+
+    /** Applique le changement tout de suite, ou le propose si un contenu externe a été lu pendant ce message. */
+    private String applyOrPropose(ToolContext context, String kind, String summary, Map<String, Object> payload,
+                                  java.util.function.Supplier<String> apply) {
+        if (!context.externalContentRead()) {
+            return apply.get();
+        }
+        PendingActionView action = actions.propose(context.conversationId(), kind, summary, payload);
+        context.progress().onActionProposed(action);
+        return "Un contenu externe a été lu dans ce message : proposition créée (" + action.id()
+                + "), en attente de confirmation par l'utilisateur.";
+    }
+
+    private static Map<String, Object> payload(UUID taskId, TaskDraft draft) {
+        var payload = new LinkedHashMap<String, Object>();
+        if (taskId != null) {
+            payload.put("taskId", taskId.toString());
+        }
+        payload.put("title", draft.title());
+        payload.put("notes", draft.notes());
+        payload.put("dueAt", draft.dueAt() == null ? null : draft.dueAt().toString());
+        payload.put("remindAt", draft.remindAt() == null ? null : draft.remindAt().toString());
+        return payload;
     }
 
     /** Contrairement à Objects.requireNonNullElse, accepte que les deux valeurs soient nulles. */
@@ -181,11 +212,12 @@ class TaskSpecialist implements Specialist {
             // Une tâche datée est à la fois une échéance et un rappel : un seul champ, une décision de moins
             // pour le modèle (les petits modèles confondaient les deux et oubliaient la notification).
             Instant at = when(input, "when");
-            TaskView created = tasks.create(new TaskDraft(
+            var draft = new TaskDraft(
                     input.requireString("title", Task.TITLE_MAX),
                     input.optionalString("notes", Task.NOTES_MAX).orElse(null),
-                    at, at));
-            return "Tâche créée :\n" + format(created);
+                    at, at);
+            return applyOrPropose(context, TaskActions.CREATE, "Créer la tâche « " + draft.title() + " »",
+                    payload(null, draft), () -> "Tâche créée :\n" + format(tasks.create(draft)));
         }
     }
 
@@ -218,11 +250,13 @@ class TaskSpecialist implements Specialist {
             Instant at = clear ? null : when(input, "when");
             Instant due = clear ? null : orElse(at, current.dueAt());
             Instant remind = clear ? null : orElse(at, current.remindAt());
-            TaskView updated = tasks.update(current.id(), new TaskDraft(
+            var draft = new TaskDraft(
                     input.optionalString("title", Task.TITLE_MAX).orElse(current.title()),
                     input.optionalString("notes", Task.NOTES_MAX).orElse(current.notes()),
-                    due, remind));
-            return "Tâche modifiée :\n" + format(updated);
+                    due, remind);
+            return applyOrPropose(context, TaskActions.UPDATE, "Modifier la tâche « " + current.title() + " »",
+                    payload(current.id(), draft),
+                    () -> "Tâche modifiée :\n" + format(tasks.update(current.id(), draft)));
         }
     }
 
@@ -246,8 +280,10 @@ class TaskSpecialist implements Specialist {
 
         @Override
         public String call(ToolInput input, ToolContext context) {
-            TaskView done = tasks.complete(find(input).id());
-            return "Tâche terminée :\n" + format(done);
+            TaskView current = find(input);
+            return applyOrPropose(context, TaskActions.COMPLETE, "Marquer comme faite : « " + current.title() + " »",
+                    Map.of("taskId", current.id().toString()),
+                    () -> "Tâche terminée :\n" + format(tasks.complete(current.id())));
         }
     }
 }

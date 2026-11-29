@@ -3,6 +3,7 @@ package dev.hwei.ai;
 import dev.hwei.assistant.ProgressListener;
 import dev.hwei.common.UserFacingException;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -10,14 +11,28 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * @param conversationId conversation d'origine, nulle pour une tâche de fond (brief du matin…)
  * @param calls          appels au modèle encore autorisés pour ce message, tous agents confondus
+ * @param external       passe à vrai dès qu'un outil a rendu un contenu externe (mail, agenda) pendant ce message
  */
-public record ToolContext(UUID conversationId, ProgressListener progress, CallBudget calls) {
+public record ToolContext(UUID conversationId, ProgressListener progress, CallBudget calls, AtomicBoolean external) {
 
     /** Plafond d'appels au modèle pour un seul message : borne le coût et la durée d'une réponse. */
     public static final int MAX_CALLS_PER_MESSAGE = 24;
 
     public ToolContext(UUID conversationId, ProgressListener progress) {
-        this(conversationId, progress, new CallBudget(MAX_CALLS_PER_MESSAGE));
+        this(conversationId, progress, new CallBudget(MAX_CALLS_PER_MESSAGE), new AtomicBoolean());
+    }
+
+    /** Appelé par {@link Untrusted#wrap(ToolContext, String, String)}. */
+    public void markExternalContent() {
+        external.set(true);
+    }
+
+    /**
+     * Vrai si un contenu externe a été lu pendant ce message, par le chef ou un spécialiste : une consigne
+     * cachée dans un mail a pu orienter la suite, donc les écritures passent par une confirmation.
+     */
+    public boolean externalContentRead() {
+        return external.get();
     }
 
     public static ToolContext background() {

@@ -98,7 +98,7 @@ Les agents sont testés contre un **faux serveur Anthropic** et un **faux Google
 
 - API accessible seulement depuis la machine (`127.0.0.1`) et avec un jeton comparé en temps constant.
 - **L'IA propose, l'humain valide** : envoi de mail, événement d'agenda, action sur le PC passent par une carte de confirmation ([ADR 0003](docs/adr/0003-validation-humaine-des-actions.md)).
-- Contenus externes (mails) présentés au modèle comme **données non fiables** ; en-têtes MIME protégés contre l'injection.
+- Contenus externes (mails, agenda, brief) présentés au modèle comme **données non fiables** ; après leur lecture, mémoire et tâches passent aussi par une confirmation ; en-têtes MIME protégés contre l'injection.
 - Le backend ne touche jamais au PC : l'appli revérifie chaque action contre sa **liste blanche locale** et lance les programmes **sans shell**.
 - Jeton Google chiffré en AES-256-GCM ; jeton de l'appli dans le coffre d'identifiants du système.
 
