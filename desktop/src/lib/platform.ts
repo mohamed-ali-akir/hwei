@@ -110,9 +110,13 @@ export async function saveSettings(settings: Settings): Promise<Settings> {
   return settings;
 }
 
+/**
+ * Jeton lu par l'interface, hors de l'appli seulement. Dans l'appli il reste dans le coffre, côté Rust,
+ * et n'est jamais rendu au JavaScript : la valeur est alors toujours `null` (voir {@link hasToken}).
+ */
 export async function loadToken(): Promise<string | null> {
   if (isTauri()) {
-    return invoke<string | null>("get_api_token");
+    return null;
   }
   const legacy = readLocal<string | null>(TOKEN_KEY, null);
   if (legacy) {
@@ -125,6 +129,14 @@ export async function loadToken(): Promise<string | null> {
     }
   }
   return readLocal<string | null>(TOKEN_KEY, null, session);
+}
+
+/** Un jeton est-il enregistré ? Seule information dont l'écran des réglages a besoin. */
+export async function hasToken(): Promise<boolean> {
+  if (isTauri()) {
+    return invoke<boolean>("has_api_token");
+  }
+  return (await loadToken()) !== null;
 }
 
 export async function saveToken(token: string): Promise<void> {

@@ -1,5 +1,11 @@
+import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadToken, saveToken } from "./platform";
+import { hasToken, loadToken, saveToken } from "./platform";
+
+vi.mock("@tauri-apps/api/core", async (original) => ({
+  ...(await original<typeof import("@tauri-apps/api/core")>()),
+  invoke: vi.fn(async (command: string) => (command === "has_api_token" ? true : "jeton-du-coffre")),
+}));
 
 function fakeStorage(): Storage {
   const values = new Map<string, string>();
@@ -38,5 +44,23 @@ describe("jeton hors de l'appli (navigateur)", () => {
 
     expect(await loadToken()).toBe("y".repeat(40));
     expect(localStorage.getItem("hwei.token")).toBeNull();
+  });
+});
+
+describe("jeton dans l'appli (Tauri)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+    vi.mocked(invoke).mockClear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("n'est jamais rendu au JavaScript : l'interface sait seulement s'il existe", async () => {
+    expect(await loadToken()).toBeNull();
+    expect(await hasToken()).toBe(true);
+
+    expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual(["has_api_token"]);
   });
 });

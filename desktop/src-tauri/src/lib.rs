@@ -3,16 +3,18 @@
 
 mod actions;
 mod approval;
+mod backend;
 mod secrets;
 mod settings;
 mod voice;
 
 use serde::Serialize;
 use settings::{Settings, VoiceMode};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -30,6 +32,9 @@ struct AppState {
     downloading: AtomicBool,
     /// Actions PC déjà lancées par cette appli (identifiants), pour ne jamais en lancer une deux fois.
     executed: Mutex<HashSet<String>>,
+    /// Flux SSE ouverts pour l'interface : identifiant -> drapeau d'annulation.
+    streams: Mutex<HashMap<u32, Arc<AtomicBool>>>,
+    next_stream: AtomicU32,
 }
 
 const MAIN_WINDOW: &str = "main";
@@ -144,14 +149,79 @@ fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings)
     Ok(settings)
 }
 
+/// L'écran des réglages sait seulement si un jeton est enregistré : sa valeur ne quitte jamais la partie native.
 #[tauri::command]
-fn get_api_token() -> Result<Option<String>, String> {
-    secrets::get_token()
+fn has_api_token() -> Result<bool, String> {
+    secrets::get_token().map(|token| token.is_some())
 }
 
 #[tauri::command]
 fn set_api_token(token: String) -> Result<(), String> {
     secrets::set_token(&token)
+}
+
+const NO_TOKEN: &str = "Jeton d'API absent : renseigne-le dans les réglages";
+
+fn backend_url(state: &AppState) -> String {
+    state.settings.lock().expect("verrou des réglages").backend_url.clone()
+}
+
+/// Appel de l'API pour l'interface : le chemin est vérifié, le jeton est joint ici, depuis le coffre.
+#[tauri::command]
+async fn api_request(
+    state: State<'_, AppState>,
+    method: String,
+    path: String,
+    body: Option<String>,
+) -> Result<backend::ApiResponse, String> {
+    let request = backend::prepare(&backend_url(&state), &method, &path, body)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let token = secrets::get_token()?.ok_or(NO_TOKEN)?;
+        backend::request(&request, &token)
+    })
+    .await
+    .map_err(|e| format!("Requête interrompue : {e}"))?
+}
+
+/// Ouvre un flux SSE (`/api/v1/chat`, `/api/v1/events`) et le relaie à l'interface par `on_event` :
+/// messages JSON pour l'en-tête, la fin et les erreurs, binaire pour les morceaux du corps.
+/// Rend l'identifiant à passer à `api_stream_cancel`.
+#[tauri::command]
+fn api_stream(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    method: String,
+    path: String,
+    body: Option<String>,
+    on_event: Channel,
+) -> Result<u32, String> {
+    let request = backend::prepare(&backend_url(&state), &method, &path, body)?;
+    let token = secrets::get_token()?.ok_or(NO_TOKEN)?;
+    let id = state.next_stream.fetch_add(1, Ordering::SeqCst);
+    let cancelled = Arc::new(AtomicBool::new(false));
+    state.streams.lock().expect("verrou des flux").insert(id, cancelled.clone());
+    std::thread::spawn(move || {
+        backend::stream(&request, &token, &cancelled, |event| {
+            let message = match event {
+                backend::StreamEvent::Chunk(bytes) => InvokeResponseBody::Raw(bytes),
+                other => match serde_json::to_string(&other) {
+                    Ok(json) => InvokeResponseBody::Json(json),
+                    Err(_) => return false,
+                },
+            };
+            on_event.send(message).is_ok()
+        });
+        app.state::<AppState>().streams.lock().expect("verrou des flux").remove(&id);
+    });
+    Ok(id)
+}
+
+/// L'interface n'écoute plus ce flux : la connexion se ferme dès le prochain morceau reçu.
+#[tauri::command]
+fn api_stream_cancel(state: State<'_, AppState>, id: u32) {
+    if let Some(cancelled) = state.streams.lock().expect("verrou des flux").remove(&id) {
+        cancelled.store(true, Ordering::SeqCst);
+    }
 }
 
 /// Ouvre une page web dans le navigateur par défaut (connexion Google, liens d'événements…).
@@ -167,7 +237,7 @@ fn open_url(app: AppHandle, url: String) -> Result<(), String> {
 async fn fetch_approved_action(backend: String, action_id: String) -> Result<approval::ApprovedAction, String> {
     let id = action_id.clone();
     let action = tauri::async_runtime::spawn_blocking(move || {
-        let token = secrets::get_token()?.ok_or("Jeton d'API absent : renseigne-le dans les réglages")?;
+        let token = secrets::get_token()?.ok_or(NO_TOKEN)?;
         approval::fetch(&backend, &token, &id)
     })
     .await
@@ -309,6 +379,8 @@ pub fn run() {
                 voice,
                 downloading: AtomicBool::new(false),
                 executed: Mutex::new(HashSet::new()),
+                streams: Mutex::new(HashMap::new()),
+                next_stream: AtomicU32::new(1),
             });
             let state = app.state::<AppState>();
             match register_shortcuts(app.handle(), &loaded) {
@@ -357,8 +429,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             save_settings,
-            get_api_token,
+            has_api_token,
             set_api_token,
+            api_request,
+            api_stream,
+            api_stream_cancel,
             open_url,
             execute_pc_action,
             voice_models,
