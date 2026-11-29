@@ -8,7 +8,7 @@
 
 | | |
 |---|---|
-| 💬 **Discussion** | `Alt + Espace` depuis n'importe où, réponse en direct (SSE) |
+| 💬 **Discussion** | `Alt + Espace` depuis n'importe où ; étapes des agents et cartes d'action suivies en direct (SSE), réponse affichée d'un bloc |
 | 🧠 **Agent chef** | comprend la demande, répond ou délègue à ses spécialistes |
 | ✅ **Tâches** | ajout, échéances, rappels en notification Windows, jamais perdus si le PC est éteint |
 | 📅 **Agenda** | Google Agenda : « qu'est-ce que j'ai demain ? », ajout ou suppression après confirmation |
@@ -44,7 +44,7 @@ Détails et schémas : [docs/architecture.md](docs/architecture.md) · Décision
 | IA | Ollama (local, gratuit) ou API Claude (`anthropic-java`) ; routeur d'intentions ; dates en français analysées par le serveur |
 | Données | PostgreSQL 17 (recherche plein texte `french`) |
 | Intégrations | Google Agenda et Gmail (OAuth 2.0, PKCE, jeton chiffré AES-256-GCM) |
-| Qualité | 146 tests JUnit (PostgreSQL embarqué), 26 tests Vitest, 44 tests Rust (+ 1 scénario vocal réel), tests Swift sur Linux, Clippy, GitHub Actions, Dependabot |
+| Qualité | tests JUnit (PostgreSQL embarqué), Vitest, tests Rust (+ 1 scénario vocal réel), tests Swift sur Linux, Clippy, GitHub Actions, Dependabot |
 
 ## Démarrer
 
@@ -96,7 +96,7 @@ Les agents sont testés contre un **faux serveur Anthropic** et un **faux Google
 
 ## Sécurité, en bref
 
-- API accessible seulement depuis la machine (`127.0.0.1`) et avec un jeton comparé en temps constant.
+- API qui n'écoute que sur `127.0.0.1`, avec un jeton comparé en temps constant ; l'iPhone l'atteint par `tailscale serve` (HTTPS dans le réseau privé Tailscale, aucun port ouvert, [docs/iphone.md](docs/iphone.md)).
 - **L'IA propose, l'humain valide** : envoi de mail, événement d'agenda, action sur le PC passent par une carte de confirmation ([ADR 0003](docs/adr/0003-validation-humaine-des-actions.md)).
 - Contenus externes (mails, agenda, brief) présentés au modèle comme **données non fiables** ; après leur lecture, mémoire et tâches passent aussi par une confirmation ; en-têtes MIME protégés contre l'injection.
 - Le backend ne touche jamais au PC : l'appli revérifie chaque action contre sa **liste blanche locale** et lance les programmes **sans shell**.
