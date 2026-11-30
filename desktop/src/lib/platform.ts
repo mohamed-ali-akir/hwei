@@ -93,18 +93,107 @@ function writeLocal(key: string, value: unknown, storage: () => Storage = () => 
 // dans localStorage, où n'importe quel script de la même origine le relirait plus tard.
 const session = () => sessionStorage;
 
+/**
+ * Même règle que la partie native (`is_local_backend` dans approval.rs) : le jeton ne part que vers
+ * un backend qui tourne sur ce PC, en http://127.0.0.1 ou http://localhost, sans identifiants dans l'adresse.
+ */
+export function isLocalBackend(raw: unknown): boolean {
+  if (typeof raw !== "string") {
+    return false;
+  }
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === "http:" &&
+    url.username === "" &&
+    url.password === "" &&
+    (url.hostname === "127.0.0.1" || url.hostname === "localhost")
+  );
+}
+
+const LOCAL_BACKEND_ERROR = "Le backend doit tourner sur ce PC (http://127.0.0.1 ou http://localhost)";
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isString = (value: unknown): value is string => typeof value === "string";
+const isStringOrNull = (value: unknown) => value === undefined || value === null || isString(value);
+
+function isProject(value: unknown): value is Project {
+  return isObject(value) && isString(value.name) && isString(value.path) && isStringOrNull(value.description);
+}
+
+function isStep(value: unknown): value is Step {
+  if (!isObject(value)) {
+    return false;
+  }
+  switch (value.type) {
+    case "openProject":
+      return isString(value.project);
+    case "openUrl":
+      return isString(value.url);
+    case "run":
+      return (
+        isString(value.program) &&
+        (value.args === undefined || (Array.isArray(value.args) && value.args.every(isString))) &&
+        isStringOrNull(value.cwd)
+      );
+    default:
+      return false;
+  }
+}
+
+function isProfile(value: unknown): value is Profile {
+  return (
+    isObject(value) &&
+    isString(value.name) &&
+    isStringOrNull(value.description) &&
+    Array.isArray(value.steps) &&
+    value.steps.every(isStep)
+  );
+}
+
+/**
+ * Réglages relus dans localStorage (hors de l'appli) : n'importe quel script de la même origine a pu y
+ * écrire. On ne garde que les champs du bon type, et jamais une adresse de backend hors de ce PC,
+ * sinon le jeton de la session partirait vers une autre machine.
+ */
+export function sanitizeStoredSettings(stored: unknown): Settings {
+  const raw = isObject(stored) ? stored : {};
+  const voice = isObject(raw.voice) ? raw.voice : {};
+  const modes: VoiceMode[] = ["off", "pushToTalk", "wakeWord"];
+  return {
+    backendUrl: isLocalBackend(raw.backendUrl) ? (raw.backendUrl as string) : DEFAULT_SETTINGS.backendUrl,
+    shortcut: isString(raw.shortcut) ? raw.shortcut : DEFAULT_SETTINGS.shortcut,
+    editorCommand: isString(raw.editorCommand) ? raw.editorCommand : DEFAULT_SETTINGS.editorCommand,
+    projects: Array.isArray(raw.projects) ? raw.projects.filter(isProject) : [],
+    profiles: Array.isArray(raw.profiles) ? raw.profiles.filter(isProfile) : [],
+    voice: {
+      mode: modes.includes(voice.mode as VoiceMode) ? (voice.mode as VoiceMode) : DEFAULT_VOICE.mode,
+      pushToTalkShortcut: isString(voice.pushToTalkShortcut) ? voice.pushToTalkShortcut : DEFAULT_VOICE.pushToTalkShortcut,
+      model: isString(voice.model) ? voice.model : DEFAULT_VOICE.model,
+      speakReplies: typeof voice.speakReplies === "boolean" ? voice.speakReplies : DEFAULT_VOICE.speakReplies,
+    },
+  };
+}
+
 export async function loadSettings(): Promise<Settings> {
   if (isTauri()) {
     return invoke<Settings>("get_settings");
   }
-  const stored = readLocal<Partial<Settings>>(SETTINGS_KEY, {});
-  return { ...DEFAULT_SETTINGS, ...stored, voice: { ...DEFAULT_VOICE, ...stored.voice } };
+  return sanitizeStoredSettings(readLocal<unknown>(SETTINGS_KEY, {}));
 }
 
 /** @throws Error avec un message lisible si les réglages sont refusés */
 export async function saveSettings(settings: Settings): Promise<Settings> {
   if (isTauri()) {
     return invoke<Settings>("save_settings", { settings });
+  }
+  if (!isLocalBackend(settings.backendUrl)) {
+    throw new Error(LOCAL_BACKEND_ERROR);
   }
   writeLocal(SETTINGS_KEY, settings);
   return settings;
