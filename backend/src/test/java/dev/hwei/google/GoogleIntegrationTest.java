@@ -14,6 +14,7 @@ import dev.hwei.ai.ToolInput;
 import dev.hwei.assistant.ProgressListener;
 import dev.hwei.support.FakeGoogleServer;
 import dev.hwei.support.IntegrationTest;
+import dev.hwei.support.LegacySecret;
 import dev.hwei.support.TestApi;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -118,9 +119,28 @@ class GoogleIntegrationTest {
                 .containsEntry("code", "auth-code").containsKey("code_verifier");
 
         String stored = jdbc.queryForObject("select refresh_token from google_account", String.class);
-        assertThat(stored).startsWith("v1:").doesNotContain("refresh-secret");
+        assertThat(stored).startsWith("v2:").doesNotContain("refresh-secret");
         assertThat(auth.status().connected()).isTrue();
         assertThat(auth.status().email()).isEqualTo("etudiant@gmail.com");
+    }
+
+    @Test
+    void unJetonALAncienFormatEstRechiffreAuDemarrageEtResteUtilisable() {
+        String legacy = LegacySecret.v1("refresh-secret", environment.getProperty("hwei.crypto.key"));
+        jdbc.update("insert into google_account (id, email, refresh_token, scopes, connected_at) values (1, ?, ?, ?, now())",
+                "etudiant@gmail.com", legacy, "openid email");
+
+        auth.reencryptStoredToken();
+
+        String stored = jdbc.queryForObject("select refresh_token from google_account", String.class);
+        assertThat(stored).startsWith("v2:").isNotEqualTo(legacy).doesNotContain("refresh-secret");
+        tool("agenda", "list_events").call(new ToolInput(Map.of()), context);
+        var refresh = google.requests().stream().filter(r -> r.path().equals("/token")).findFirst().orElseThrow();
+        assertThat(refresh.form()).containsEntry("grant_type", "refresh_token").containsEntry("refresh_token", "refresh-secret");
+
+        auth.reencryptStoredToken();
+        assertThat(jdbc.queryForObject("select refresh_token from google_account", String.class))
+                .as("déjà au format actuel : rien ne change").isEqualTo(stored);
     }
 
     @Test

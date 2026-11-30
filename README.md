@@ -97,7 +97,7 @@ Les agents sont testés contre un **faux serveur Anthropic** et un **faux Google
 ## Sécurité, en bref
 
 - API qui n'écoute que sur `127.0.0.1`, avec un jeton comparé en temps constant ; l'iPhone l'atteint par `tailscale serve` (HTTPS dans le réseau privé Tailscale, aucun port ouvert, [docs/iphone.md](docs/iphone.md)).
-- **L'IA propose, l'humain valide** : envoi de mail, événement d'agenda, action sur le PC passent par une carte de confirmation ([ADR 0003](docs/adr/0003-validation-humaine-des-actions.md)).
+- **L'IA propose, l'humain valide** : envoi de mail, événement d'agenda, action sur le PC passent par une carte de confirmation ([ADR 0003](docs/adr/0003-validation-humaine-des-actions.md)) ; une action PC est confirmée une seconde fois dans une fenêtre native qui montre la commande exacte.
 - Contenus externes (mails, agenda, brief) présentés au modèle comme **données non fiables** ; après leur lecture, mémoire et tâches passent aussi par une confirmation ; en-têtes MIME protégés contre l'injection.
 - Le backend ne touche jamais au PC : l'appli revérifie chaque action contre sa **liste blanche locale** et lance les programmes **sans shell**.
 - Jeton Google chiffré en AES-256-GCM ; jeton de l'appli dans le coffre d'identifiants du système, joint aux requêtes par la partie Rust et jamais rendu à l'interface.

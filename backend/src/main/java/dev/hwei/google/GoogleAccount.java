@@ -48,6 +48,11 @@ class GoogleAccount {
         return refreshToken;
     }
 
+    /** Même jeton, rechiffré (nouveau format ou nouvelle clé). */
+    void replaceRefreshToken(String encryptedRefreshToken) {
+        this.refreshToken = encryptedRefreshToken;
+    }
+
     String getScopes() {
         return scopes;
     }
