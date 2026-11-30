@@ -26,7 +26,8 @@ pub fn is_action_id(id: &str) -> bool {
         })
 }
 
-/// Le backend tourne sur ce PC : la CSP de la fenêtre n'autorise que http://127.0.0.1 et http://localhost,
+/// Le backend tourne sur ce PC : la partie native ne parle qu'à http://127.0.0.1 ou http://localhost
+/// (la fenêtre, elle, ne joint plus aucun serveur : sa CSP n'autorise que l'IPC de Tauri),
 /// et le jeton d'API ne doit jamais partir vers une autre machine.
 pub fn is_local_backend(raw: &str) -> bool {
     match url::Url::parse(raw) {

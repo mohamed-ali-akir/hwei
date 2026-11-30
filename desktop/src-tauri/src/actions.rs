@@ -13,6 +13,88 @@ pub trait Launcher {
     fn open_url(&self, url: &str) -> Result<(), String>;
 }
 
+/// Réponse rendue quand l'utilisateur refuse dans la fenêtre de confirmation native.
+pub const REFUSED_ON_PC: &str = "Refusée dans la fenêtre de confirmation de Hwei : rien n'a été lancé sur ce PC";
+
+/// Ce que l'action va réellement lancer, en clair (programme, arguments, adresse), tiré des réglages
+/// de ce PC et non du texte de l'IA : c'est ce texte que la fenêtre de confirmation native affiche.
+pub fn describe(settings: &Settings, kind: &str, payload: &Value) -> Result<String, String> {
+    match kind {
+        "pc.open_project" => {
+            let name = string(payload, "project")?;
+            describe_project(settings, name)
+        }
+        "pc.open_url" => {
+            let url = string(payload, "url")?;
+            describe_url(url)
+        }
+        "pc.run_profile" => {
+            let name = string(payload, "profile")?;
+            let profile = settings
+                .profile(name)
+                .ok_or_else(|| format!("Profil inconnu sur ce PC : « {name} »"))?;
+            let mut lines = vec![format!("Lancer le profil « {} » :", profile.name)];
+            for step in &profile.steps {
+                let line = match step {
+                    Step::OpenProject { project } => describe_project(settings, project)?,
+                    Step::OpenUrl { url } => describe_url(url)?,
+                    Step::Run { program, args, cwd } => match cwd {
+                        Some(dir) => format!("Lancer : {} (dossier : {dir})", command_line(program, args)),
+                        None => format!("Lancer : {}", command_line(program, args)),
+                    },
+                };
+                lines.push(format!("• {line}"));
+            }
+            Ok(lines.join("\n"))
+        }
+        other => Err(format!("Action inconnue pour l'appli PC : {other}")),
+    }
+}
+
+fn describe_project(settings: &Settings, name: &str) -> Result<String, String> {
+    let project = settings
+        .project(name)
+        .ok_or_else(|| format!("Projet inconnu sur ce PC : « {name} »"))?;
+    Ok(format!(
+        "Ouvrir le projet « {} » : {}",
+        project.name,
+        command_line(&settings.editor_command, std::slice::from_ref(&project.path))
+    ))
+}
+
+fn describe_url(url: &str) -> Result<String, String> {
+    if !is_web_url(url) {
+        return Err(format!("Adresse refusée : {url}"));
+    }
+    Ok(format!("Ouvrir dans le navigateur : {url}"))
+}
+
+/// Ligne de commande lisible : chaque argument entre guillemets, pour qu'un espace ou un argument vide se voie.
+fn command_line(program: &str, args: &[String]) -> String {
+    let mut line = program.to_string();
+    for arg in args {
+        line.push_str(&format!(" \"{arg}\""));
+    }
+    line
+}
+
+/// Lance l'action seulement si `confirm` l'accepte. `confirm` reçoit la description de [`describe`] et,
+/// dans l'appli, ouvre une fenêtre native : un script injecté dans la WebView peut confirmer une carte,
+/// mais il ne peut ni afficher ni valider cette fenêtre-là.
+pub fn execute_confirmed(
+    settings: &Settings,
+    kind: &str,
+    payload: &Value,
+    launcher: &dyn Launcher,
+    confirm: impl FnOnce(&str) -> bool,
+) -> Result<String, String> {
+    let summary = describe(settings, kind, payload)?;
+    if !confirm(&summary) {
+        return Err(REFUSED_ON_PC.into());
+    }
+    execute(settings, kind, payload, launcher)
+}
+
 pub fn execute(settings: &Settings, kind: &str, payload: &Value, launcher: &dyn Launcher) -> Result<String, String> {
     match kind {
         "pc.open_project" => {
@@ -239,5 +321,61 @@ mod tests {
     #[test]
     fn une_action_inconnue_est_refusee() {
         assert!(execute(&Settings::default(), "pc.format_disk", &json!({}), &Recorder::default()).is_err());
+    }
+
+    #[test]
+    fn refusee_dans_la_fenetre_native_l_action_ne_lance_rien() {
+        let dir = tempfile::tempdir().unwrap();
+        let recorder = Recorder::default();
+
+        let error = execute_confirmed(
+            &settings(&dir.path().to_string_lossy()),
+            "pc.run_profile",
+            &json!({"profile": "mode dev"}),
+            &recorder,
+            |_| false,
+        )
+        .unwrap_err();
+
+        assert_eq!(error, REFUSED_ON_PC);
+        assert!(recorder.spawned.borrow().is_empty());
+        assert!(recorder.opened.borrow().is_empty());
+    }
+
+    #[test]
+    fn la_fenetre_native_montre_exactement_ce_qui_sera_lance() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_string_lossy().to_string();
+        let recorder = Recorder::default();
+        let mut shown = String::new();
+
+        let result = execute_confirmed(&settings(&path), "pc.run_profile", &json!({"profile": "mode dev"}), &recorder, |summary| {
+            shown = summary.to_string();
+            true
+        });
+
+        assert!(result.is_ok());
+        assert_eq!(
+            shown,
+            format!(
+                "Lancer le profil « mode dev » :\n• Ouvrir le projet « Hwei » : code \"{path}\"\n\
+                 • Lancer : docker \"compose\" \"up\"\n• Ouvrir dans le navigateur : http://localhost:1420"
+            )
+        );
+        assert_eq!(recorder.spawned.borrow().len(), 2);
+    }
+
+    #[test]
+    fn une_action_invalide_est_refusee_avant_toute_fenetre() {
+        let mut asked = false;
+
+        let error = execute_confirmed(&Settings::default(), "pc.open_url", &json!({"url": "file:///C:/"}), &Recorder::default(), |_| {
+            asked = true;
+            true
+        })
+        .unwrap_err();
+
+        assert!(error.contains("refusée"));
+        assert!(!asked, "aucune fenêtre pour une action déjà refusée par la liste blanche");
     }
 }
