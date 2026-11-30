@@ -245,8 +245,40 @@ async fn fetch_approved_action(backend: String, action_id: String) -> Result<app
     approval::check(&action_id, &action)
 }
 
+/// Fenêtre native du système, que le JavaScript de la WebView ne peut ni ouvrir ni valider.
+/// Bloquante : à appeler hors du fil principal. Une fenêtre qui n'a pas pu s'ouvrir vaut un refus.
+fn confirm_on_pc(app: &AppHandle, summary: &str) -> bool {
+    show_main_window(app);
+    let window = app.get_webview_window(MAIN_WINDOW);
+    let text = format!("{summary}\n\nOK lance cette action sur ce PC ; Annuler ne lance rien.");
+    let (answer, reply) = std::sync::mpsc::channel();
+    // Comme tauri-plugin-dialog : la fenêtre est créée sur le fil principal (exigé par macOS),
+    // puis attendue sur un fil à part pour ne pas bloquer la boucle d'événements.
+    let posted = app.run_on_main_thread(move || {
+        let mut dialog = rfd::AsyncMessageDialog::new()
+            .set_title("Hwei : action à confirmer sur ce PC")
+            .set_description(text)
+            .set_level(rfd::MessageLevel::Warning)
+            // Boutons standard : des libellés personnalisés exigeraient les Common Controls v6 sous Windows.
+            .set_buttons(rfd::MessageButtons::OkCancel);
+        if let Some(window) = &window {
+            dialog = dialog.set_parent(window);
+        }
+        let pending = dialog.show();
+        std::thread::spawn(move || {
+            let _ = answer.send(tauri::async_runtime::block_on(pending));
+        });
+    });
+    if posted.is_err() {
+        return false;
+    }
+    // « Annuler », la croix de la fenêtre et Échap reviennent comme une annulation.
+    matches!(reply.recv(), Ok(rfd::MessageDialogResult::Ok))
+}
+
 /// Exécute une action PC confirmée. L'interface ne donne que l'identifiant : l'action est relue chez le
-/// backend (type, contenu, statut « confirmée »), puis revérifiée contre la liste blanche locale.
+/// backend (type, contenu, statut « confirmée »), revérifiée contre la liste blanche locale, puis
+/// confirmée une dernière fois dans une fenêtre native qui montre exactement ce qui sera lancé.
 #[tauri::command]
 async fn execute_pc_action(app: AppHandle, action_id: String) -> Result<String, String> {
     let state = app.state::<AppState>();
@@ -264,10 +296,18 @@ async fn execute_pc_action(app: AppHandle, action_id: String) -> Result<String, 
             return Err(error);
         }
     };
-    let launcher = actions::SystemLauncher {
-        open: |url: &str| app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string()),
-    };
-    actions::execute(&settings, &action.kind, &action.payload, &launcher)
+    let handle = app.clone();
+    // La fenêtre de confirmation bloque jusqu'à la réponse : on attend hors du fil des commandes.
+    tauri::async_runtime::spawn_blocking(move || {
+        let launcher = actions::SystemLauncher {
+            open: |url: &str| handle.opener().open_url(url, None::<&str>).map_err(|e| e.to_string()),
+        };
+        actions::execute_confirmed(&settings, &action.kind, &action.payload, &launcher, |summary| {
+            confirm_on_pc(&handle, summary)
+        })
+    })
+    .await
+    .map_err(|e| format!("Action interrompue : {e}"))?
 }
 
 #[derive(Serialize)]
