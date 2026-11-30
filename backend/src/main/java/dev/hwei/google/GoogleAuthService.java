@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +43,8 @@ public class GoogleAuthService {
             "https://www.googleapis.com/auth/gmail.send");
     static final Duration AUTHORIZATION_TTL = Duration.ofMinutes(10);
     static final Duration EXPIRY_MARGIN = Duration.ofSeconds(60);
+    /** Contexte lié au chiffré (AAD) : ce secret ne se déchiffre que pour cette colonne. */
+    static final String REFRESH_TOKEN_CONTEXT = "google_account.refresh_token";
 
     private final HweiProperties.Google config;
     private final GoogleAccountRepository accounts;
@@ -127,11 +131,38 @@ public class GoogleAuthService {
             throw new IllegalStateException("Google n'a pas fourni de jeton de rafraîchissement");
         }
         String email = emailFromIdToken(tokens.path("id_token").asString(null));
-        accounts.save(new GoogleAccount(email, cipher.encrypt(refreshToken),
+        accounts.save(new GoogleAccount(email, cipher.encrypt(refreshToken, REFRESH_TOKEN_CONTEXT),
                 tokens.path("scope").asString(SCOPES), clock.instant()));
         cacheAccessToken(tokens);
         log.info("Compte Google connecté : {}", email);
         return status();
+    }
+
+    /**
+     * Au démarrage, rechiffre le jeton enregistré s'il date de l'ancien format (sans contexte) ou d'une
+     * clé précédente : après une rotation, {@code HWEI_ENCRYPTION_KEY_PREVIOUS} peut alors être retirée.
+     * Un échec n'empêche pas le démarrage : le jeton reste lisible tant que l'ancienne clé est fournie.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void reencryptStoredToken() {
+        if (!cipher.available()) {
+            return;
+        }
+        accounts.findById(GoogleAccount.SINGLETON_ID).ifPresent(account -> {
+            if (!cipher.needsReencryption(account.getRefreshToken())) {
+                return;
+            }
+            try {
+                String token = cipher.decrypt(account.getRefreshToken(), REFRESH_TOKEN_CONTEXT);
+                account.replaceRefreshToken(cipher.encrypt(token, REFRESH_TOKEN_CONTEXT));
+                accounts.save(account);
+                log.info("Jeton Google rechiffré au format actuel");
+            } catch (RuntimeException e) {
+                // Le message ne contient jamais le jeton : seulement la cause (clé changée, format inconnu).
+                log.warn("Jeton Google non rechiffré : {}", e.getMessage());
+            }
+        });
     }
 
     @Transactional
@@ -139,7 +170,7 @@ public class GoogleAuthService {
         accounts.findById(GoogleAccount.SINGLETON_ID).ifPresent(account -> {
             try {
                 var form = new LinkedMultiValueMap<String, String>();
-                form.add("token", cipher.decrypt(account.getRefreshToken()));
+                form.add("token", cipher.decrypt(account.getRefreshToken(), REFRESH_TOKEN_CONTEXT));
                 http.post().uri(config.revokeUrl()).contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .body(form).retrieve().toBodilessEntity();
             } catch (RuntimeException e) {
@@ -176,7 +207,7 @@ public class GoogleAuthService {
                         "Google n'est pas connecté. Connecte ton compte dans les réglages de Hwei."));
         var form = new LinkedMultiValueMap<String, String>();
         form.add("grant_type", "refresh_token");
-        form.add("refresh_token", cipher.decrypt(account.getRefreshToken()));
+        form.add("refresh_token", cipher.decrypt(account.getRefreshToken(), REFRESH_TOKEN_CONTEXT));
         form.add("client_id", config.clientId());
         form.add("client_secret", config.clientSecret());
         try {

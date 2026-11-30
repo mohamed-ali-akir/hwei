@@ -124,6 +124,7 @@ public record HweiProperties(
         }
     }
 
-    public record Crypto(String key) {
+    /** @param previousKey ancienne clé, gardée le temps d'une rotation (voir SecretCipher) */
+    public record Crypto(String key, String previousKey) {
     }
 }
