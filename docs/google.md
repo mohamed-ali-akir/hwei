@@ -41,4 +41,6 @@ Dans l'appli : **Réglages → Google → Connecter mon compte Google**. Valide 
 
 Pour couper l'accès : **Déconnecter**. Le jeton est révoqué chez Google et supprimé de la base.
 
+> **Changer la clé de chiffrement** : mets l'ancienne valeur dans `HWEI_ENCRYPTION_KEY_PREVIOUS` et la nouvelle dans `HWEI_ENCRYPTION_KEY`, redémarre une fois (le jeton est rechiffré au démarrage, message « Jeton Google rechiffré » dans le journal), puis vide `HWEI_ENCRYPTION_KEY_PREVIOUS`. Le chiffré est lié à sa colonne : recopié ailleurs en base, il ne se déchiffre plus.
+
 > En mode test, Google expire le jeton au bout de 7 jours. Hwei le détecte, te prévient et il suffit de te reconnecter. Pour éviter cette expiration, il faut publier l'appli, ce qui demande une vérification de Google.

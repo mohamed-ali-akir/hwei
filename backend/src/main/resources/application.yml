@@ -104,3 +104,5 @@ hwei:
   crypto:
     # Clé AES-256 en Base64 pour chiffrer les jetons OAuth en base (openssl rand -base64 32).
     key: ${HWEI_ENCRYPTION_KEY:}
+    # Ancienne clé, seulement le temps d'une rotation : le jeton est rechiffré avec la nouvelle au démarrage.
+    previous-key: ${HWEI_ENCRYPTION_KEY_PREVIOUS:}
