@@ -102,6 +102,11 @@ Les agents sont testés contre un **faux serveur Anthropic** et un **faux Google
 - Le backend ne touche jamais au PC : l'appli revérifie chaque action contre sa **liste blanche locale** et lance les programmes **sans shell**.
 - Jeton Google chiffré en AES-256-GCM ; jeton de l'appli dans le coffre d'identifiants du système, joint aux requêtes par la partie Rust et jamais rendu à l'interface.
 
+## Limites connues
+
+- **Retour à une version antérieure du backend** : depuis la PR n°21 (30 novembre 2026), le jeton Google est rechiffré au format `v2` au premier démarrage, et une version antérieure ne sait plus le lire. Après un tel retour, reconnecte Google dans les réglages : le jeton est remplacé, rien d'autre n'est perdu ([ADR 0009](docs/adr/0009-format-v2-des-secrets-chiffres.md)).
+- **Un seul compte Google** par backend (un seul utilisateur).
+
 ## Structure
 
 ```

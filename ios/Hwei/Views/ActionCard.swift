@@ -11,12 +11,18 @@ struct ActionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(action.summary).font(.subheadline.bold())
-            if action.kind == "mail.send" {
-                details(label: "À", value: action.payload["to"]?.text)
-                details(label: "Objet", value: action.payload["subject"]?.text)
-                if let body = action.payload["body"]?.text {
-                    Text(body).font(.callout).padding(8)
-                        .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+            // Ce qui sera vraiment exécuté (notes d'une tâche, lieu d'un événement, adresse exacte…),
+            // pas seulement le résumé : on ne confirme pas ce qu'on ne voit pas.
+            ForEach(action.details, id: \.label) { row in
+                if row.long {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.label).font(.caption.bold()).foregroundStyle(.secondary)
+                        Text(row.value).font(.callout).padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                } else {
+                    details(label: row.label, value: row.value)
                 }
             }
             if action.runsOnDesktop && action.status == .pending {
