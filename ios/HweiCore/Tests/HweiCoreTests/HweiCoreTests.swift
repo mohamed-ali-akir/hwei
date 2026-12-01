@@ -112,3 +112,49 @@ final class ErrorAndEndpointTests: XCTestCase {
         XCTAssertEqual(try JSONSerialization.jsonObject(with: body) as? [String: String], ["message": "Salut"])
     }
 }
+
+final class ActionDetailsTests: XCTestCase {
+
+    private func action(kind: String, payload: String) throws -> PendingAction {
+        let json = """
+            {"id":"6f1c2a8e-0000-4000-8000-000000000003","conversationId":null,"kind":"\(kind)","executor":"SERVER",
+             "summary":"Résumé court","payload":\(payload),"status":"PENDING","result":null,
+             "createdAt":"2026-10-18T21:31:24Z","decidedAt":null}
+            """
+        return try HweiDate.decoder.decode(PendingAction.self, from: Data(json.utf8))
+    }
+
+    func testMontreLesNotesDuneTacheAbsentesDuResume() throws {
+        let task = try action(kind: "task.create", payload: """
+            {"title":"Payer la facture","notes":"Virement vers le compte indiqué dans le mail","dueAt":"2026-10-21T16:00:00Z","remindAt":null}
+            """)
+        let details = task.details
+        XCTAssertEqual(details.map(\.label), ["Titre", "Échéance", "Notes"], "un rappel vide n'est pas affiché")
+        XCTAssertEqual(details.last, ActionDetail(label: "Notes", value: "Virement vers le compte indiqué dans le mail", long: true))
+        XCTAssertNotEqual(details[1].value, "2026-10-21T16:00:00Z", "la date est affichée en clair")
+    }
+
+    func testMontreLeLieuEtLaDescriptionDunEvenement() throws {
+        let event = try action(kind: "calendar.create_event", payload: """
+            {"title":"Réunion","start":"2026-10-21T16:00:00Z","end":"2026-10-21T17:00:00Z","allDay":false,
+             "location":"Salle B","description":"Ordre du jour"}
+            """)
+        XCTAssertEqual(event.details, [
+            ActionDetail(label: "Lieu", value: "Salle B"),
+            ActionDetail(label: "Description", value: "Ordre du jour", long: true),
+        ])
+    }
+
+    func testMontreLeSouvenirEtLAdresseExacte() throws {
+        let memory = try action(kind: "memory.remember", payload: #"{"fact":"Mon tuteur s'appelle Paul","category":"PERSONNE"}"#)
+        XCTAssertEqual(memory.details.map(\.value), ["Mon tuteur s'appelle Paul", "Personne"])
+        let url = try action(kind: "pc.open_url", payload: #"{"url":"https://exemple.test/page?x=1"}"#)
+        XCTAssertEqual(url.details, [
+            ActionDetail(label: "Site", value: "exemple.test"),
+            ActionDetail(label: "Adresse", value: "https://exemple.test/page?x=1", long: true),
+        ])
+        let mail = try action(kind: "mail.send", payload: #"{"to":["a@exemple.test","b@exemple.test"],"subject":"Objet","body":"Texte"}"#)
+        XCTAssertEqual(mail.details.map(\.value), ["a@exemple.test, b@exemple.test", "Objet", "Texte"])
+        XCTAssertEqual(try action(kind: "task.complete", payload: #"{"taskId":"x"}"#).details, [])
+    }
+}
