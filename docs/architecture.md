@@ -88,3 +88,4 @@ PENDING ─────────┤             DESKTOP : APPROVED ─ l'appl
 - [0006 : SDK officiel derrière une interface](adr/0006-sdk-officiel-derriere-une-interface.md)
 - [0007 : voix locale avec Whisper](adr/0007-voix-locale-avec-whisper.md)
 - [0008 : IA locale gratuite et routeur d'intentions](adr/0008-ia-locale-et-routeur-d-intentions.md)
+- [0009 : Format v2 des secrets chiffrés, sans retour automatique](adr/0009-format-v2-des-secrets-chiffres.md)
