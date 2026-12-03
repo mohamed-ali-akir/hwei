@@ -344,6 +344,22 @@ describe("ChatView", () => {
     expect(container.textContent).not.toContain("Erreur de la discussion Révisions");
   });
 
+  it("une décision revenue après un changement de discussion n'y fait pas apparaître la carte", async () => {
+    const pending = { ...ACTION, conversationId: "c1" };
+    api.openActions.mockResolvedValue([pending]);
+    let decided: (action: PendingAction) => void = () => {};
+    api.approve.mockReturnValue(new Promise<PendingAction>((resolve) => (decided = resolve)));
+    await render(<ChatView />);
+    await click(container.querySelectorAll(".conversation")[0]);
+    await click(button("Confirmer"));
+
+    await click(container.querySelectorAll(".conversation")[1]);
+    await act(async () => decided({ ...pending, status: "EXECUTED", result: "Mail envoyé" }));
+
+    expect(container.textContent).toContain("Message du stage");
+    expect(container.textContent).not.toContain("Envoyer un mail à Léa");
+  });
+
   it("ne supprime une discussion qu'après la confirmation de l'utilisateur", async () => {
     api.deleteConversation.mockResolvedValue(undefined);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
