@@ -76,17 +76,16 @@ pub fn detect(text: &str) -> Wake {
     Wake::None
 }
 
-/// Garde la commande telle que Whisper l'a écrite (accents, majuscules), après les `skip` premiers mots.
+/// Garde la commande telle que Whisper l'a écrite (accents, majuscules), après les `skip` premiers mots
+/// (comptés comme dans `normalize` : « Hé-Hwei, » vaut deux mots).
 fn original_tail(text: &str, skip: usize) -> String {
     let mut words = text.split_whitespace();
     let mut skipped = 0;
     let mut remaining = String::new();
     for word in words.by_ref() {
-        if normalize(word).is_empty() {
-            continue; // ponctuation isolée
-        }
-        skipped += 1;
-        if skipped == skip {
+        // Ponctuation isolée : zéro mot.
+        skipped += normalize(word).split(' ').filter(|w| !w.is_empty()).count();
+        if skipped >= skip {
             break;
         }
     }
@@ -117,6 +116,9 @@ mod tests {
             Wake::WithCommand("qu'est-ce que j'ai demain ?".into())
         );
         assert_eq!(detect("Euh, hey way ouvre mon projet"), Wake::WithCommand("ouvre mon projet".into()));
+        // Mot d'activation écrit avec un trait d'union : la commande ne doit pas être perdue.
+        assert_eq!(detect("Hé-Hwei, ouvre mon projet"), Wake::WithCommand("ouvre mon projet".into()));
+        assert_eq!(detect("Hey Hwei , qu'est-ce que j'ai demain ?"), Wake::WithCommand("qu'est-ce que j'ai demain ?".into()));
     }
 
     #[test]
