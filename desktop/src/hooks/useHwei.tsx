@@ -54,6 +54,9 @@ interface HweiContext {
 
 const Context = createContext<HweiContext | null>(null);
 
+/** Délai avant de réessayer quand le serveur ne répond pas au démarrage. */
+export const OFFLINE_RETRY_MS = 5_000;
+
 export function HweiProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   // Hors de l'appli seulement : dans l'appli le jeton ne quitte jamais la partie native.
@@ -150,6 +153,7 @@ export function HweiProvider({ children }: { children: ReactNode }) {
     }
     let cancelled = false;
     let stop = () => {};
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     // Seule l'appli PC exécute les actions : un simple onglet de navigateur ne doit jamais les marquer en échec.
     const runner = isTauri()
       ? new DesktopActionRunner(api, executePcAction, (action, success, detail) => {
@@ -163,6 +167,11 @@ export function HweiProvider({ children }: { children: ReactNode }) {
       }
       if (result !== "ok") {
         setStatus(result);
+        // Le bandeau annonce une reconnexion automatique : serveur pas encore démarré (démarrage de Windows),
+        // on réessaie tout seul. Un jeton refusé, lui, attend une correction dans les réglages.
+        if (result === "offline") {
+          retryTimer = setTimeout(() => setAttempt((n) => n + 1), OFFLINE_RETRY_MS);
+        }
         return;
       }
       setStatus("online");
@@ -189,6 +198,7 @@ export function HweiProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
       stop();
     };
   }, [api, attempt]);
