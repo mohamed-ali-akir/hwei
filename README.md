@@ -13,7 +13,7 @@
 | ✅ **Tâches** | ajout, échéances, rappels en notification Windows, jamais perdus si le PC est éteint |
 | 📅 **Agenda** | Google Agenda : « qu'est-ce que j'ai demain ? », ajout ou suppression après confirmation |
 | 📧 **Mails** | Gmail : résumé des non-lus, lecture, réponse dans le fil après relecture |
-| 💻 **PC** | ouvre un projet dans VS Code, lance un « mode dev », ouvre une page, depuis une liste blanche locale |
+| 💻 **PC** | ouvre un projet dans VS Code ou lance un « mode dev » pris dans une liste blanche locale, ouvre une page web (http ou https) |
 | 🗂️ **Mémoire** | retient ce que tu lui confies (recherche plein texte en français) ; tout est consultable et supprimable |
 | ☀️ **Brief du matin** | agenda, tâches du jour, mails non lus, résumé IA facultatif |
 | 🆓 **IA gratuite et locale** | Ollama (`qwen3.5:4b`) par défaut ; les commandes du quotidien sont traitées **sans IA** par un routeur d'intentions (0,1 s) ; Claude en option |
@@ -99,7 +99,7 @@ Les agents sont testés contre un **faux serveur Anthropic** et un **faux Google
 - API qui n'écoute que sur `127.0.0.1`, avec un jeton comparé en temps constant ; l'iPhone l'atteint par `tailscale serve` (HTTPS dans le réseau privé Tailscale, aucun port ouvert, [docs/iphone.md](docs/iphone.md)).
 - **L'IA propose, l'humain valide** : envoi de mail, événement d'agenda, action sur le PC passent par une carte de confirmation ([ADR 0003](docs/adr/0003-validation-humaine-des-actions.md)) ; une action PC est confirmée une seconde fois dans une fenêtre native qui montre la commande exacte.
 - Contenus externes (mails, agenda, brief) présentés au modèle comme **données non fiables** ; après leur lecture, mémoire et tâches passent aussi par une confirmation ; en-têtes MIME protégés contre l'injection.
-- Le backend ne touche jamais au PC : l'appli revérifie chaque action contre sa **liste blanche locale** et lance les programmes **sans shell**.
+- Le backend ne touche jamais au PC : l'appli revérifie chaque action (projets et profils contre sa **liste blanche locale**, pages limitées à `http` et `https`), lance les programmes **sans shell** avec des arguments en liste (seul un script `.cmd` ou `.bat`, comme `code`, passe par `cmd.exe`, avec les arguments échappés par Rust) et ouvre les pages dans le navigateur par défaut. Hors action confirmée, l'interface ne peut faire ouvrir que la page de connexion Google.
 - Jeton Google chiffré en AES-256-GCM ; jeton de l'appli dans le coffre d'identifiants du système, joint aux requêtes par la partie Rust et jamais rendu à l'interface.
 
 ## Limites connues

@@ -224,11 +224,12 @@ fn api_stream_cancel(state: State<'_, AppState>, id: u32) {
     }
 }
 
-/// Ouvre une page web dans le navigateur par défaut (connexion Google, liens d'événements…).
+/// Ouvre la page de connexion Google dans le navigateur par défaut (bouton des réglages). Rien d'autre :
+/// un script injecté dans la WebView ne doit pas pouvoir ouvrir une page de son choix sans confirmation.
 #[tauri::command]
 fn open_url(app: AppHandle, url: String) -> Result<(), String> {
-    if !settings::is_web_url(&url) {
-        return Err(format!("Adresse refusée : {url}"));
+    if !settings::is_google_sign_in_url(&url) {
+        return Err(format!("Adresse refusée : seule la page de connexion Google peut être ouverte ici ({url})"));
     }
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
