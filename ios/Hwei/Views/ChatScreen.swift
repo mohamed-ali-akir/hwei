@@ -54,7 +54,8 @@ struct ChatScreen: View {
                     Task { await model.open(conversation) }
                 }
             }
-            .onChange(of: model.startListeningRequested) { _, requested in
+            // initial: true : lancée à froid par le bouton Action, l'appli a déjà la demande avant d'afficher la vue.
+            .onChange(of: model.startListeningRequested, initial: true) { _, requested in
                 if requested {
                     model.startListeningRequested = false
                     Task { await speech.start() }
