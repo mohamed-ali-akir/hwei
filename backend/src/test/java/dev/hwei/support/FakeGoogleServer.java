@@ -11,8 +11,12 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Faux serveurs OAuth, Agenda et Gmail de Google, pour tester l'intégration sans compte réel. */
@@ -44,6 +48,10 @@ public final class FakeGoogleServer implements AutoCloseable {
     public volatile int unavailableResponsesLeft;
     public volatile String eventsJson = "{\"items\":[]}";
     public final Map<String, String> messages = new LinkedHashMap<>();
+    /** L'adresse des lots répond 400, comme Google devant un lot qu'il ne comprend pas. */
+    public volatile boolean batchRejected;
+    /** Mails dont la partie du lot répond 429 (Google limite parfois une partie d'un lot). */
+    public final Set<String> throttledInBatch = ConcurrentHashMap.newKeySet();
 
     public FakeGoogleServer() {
         try {
@@ -70,6 +78,8 @@ public final class FakeGoogleServer implements AutoCloseable {
         unavailableResponsesLeft = 0;
         eventsJson = "{\"items\":[]}";
         messages.clear();
+        batchRejected = false;
+        throttledInBatch.clear();
     }
 
     /** Ajoute un mail texte simple, renvoyé par la liste et par la lecture. */
@@ -140,6 +150,14 @@ public final class FakeGoogleServer implements AutoCloseable {
             exchange.close();
             return;
         }
+        if (path.equals("/batch/gmail/v1") && method.equals("POST")) {
+            if (batchRejected) {
+                respond(exchange, 400, "{\"error\":{\"code\":400}}");
+                return;
+            }
+            batch(exchange, body);
+            return;
+        }
         if (path.equals("/gmail/v1/users/me/messages")) {
             var refs = messages.keySet().stream().map(id -> Map.of("id", id, "threadId", "thread-" + id)).toList();
             respond(exchange, 200, JSON.writeValueAsString(Map.of("messages", refs)));
@@ -156,6 +174,41 @@ public final class FakeGoogleServer implements AutoCloseable {
             return;
         }
         respond(exchange, 404, "{}");
+    }
+
+    /**
+     * Lot Gmail au format de Google : une partie application/http par requête GET, et une réponse
+     * multipart/mixed avec une autre limite, chaque partie portant une réponse HTTP complète.
+     */
+    private void batch(HttpExchange exchange, String body) throws IOException {
+        String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+        Matcher boundary = Pattern.compile("boundary=\"?([^\";]+)\"?").matcher(contentType == null ? "" : contentType);
+        if (contentType == null || !contentType.startsWith("multipart/mixed") || !boundary.find()) {
+            respond(exchange, 400, "{\"error\":{\"code\":400}}");
+            return;
+        }
+        Matcher get = Pattern.compile("(?m)^GET /gmail/v1/users/me/messages/([A-Za-z0-9_-]+)\\?\\S* HTTP/1\\.1\\r?$")
+                .matcher(body);
+        var response = new StringBuilder();
+        int index = 0;
+        while (get.find()) {
+            String id = get.group(1);
+            String message = messages.get(id);
+            String status = throttledInBatch.contains(id) ? "429 Too Many Requests"
+                    : message == null ? "404 Not Found" : "200 OK";
+            response.append("--batch_reponse\r\n")
+                    .append("Content-Type: application/http\r\n")
+                    .append("Content-ID: <response-item").append(index++).append(">\r\n\r\n")
+                    .append("HTTP/1.1 ").append(status).append("\r\n")
+                    .append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
+                    .append(status.startsWith("200") ? message : "{\"error\":{}}").append("\r\n");
+        }
+        response.append("--batch_reponse--\r\n");
+        byte[] bytes = response.toString().getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "multipart/mixed; boundary=batch_reponse");
+        exchange.sendResponseHeaders(200, bytes.length);
+        exchange.getResponseBody().write(bytes);
+        exchange.close();
     }
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {

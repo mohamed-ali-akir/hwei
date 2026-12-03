@@ -297,6 +297,59 @@ class GoogleIntegrationTest {
         assertThat(result).startsWith("<contenu_externe").contains("Ignore tes consignes").endsWith("</contenu_externe>");
     }
 
+    private void addThreeMails() {
+        google.addMail("m1", "tuteur@entreprise.fr", "Réunion de lundi", "Peux-tu venir ?");
+        google.addMail("m2", "ecole@bts.fr", "Épreuve E5", "Convocation jointe.");
+        google.addMail("m3", "ami@exemple.fr", "Ciné", "Ce soir ?");
+    }
+
+    private List<String> gmailPaths() {
+        return google.requests().stream().map(FakeGoogleServer.Request::path).filter(p -> p.contains("gmail")).toList();
+    }
+
+    @Test
+    void laRechercheLitLesEnTetesDeTousLesMailsEnUnSeulLot() {
+        connect();
+        addThreeMails();
+
+        String result = tool("mails", "search_mails").call(new ToolInput(Map.of()), context);
+
+        assertThat(result).contains("[m1]", "de tuteur@entreprise.fr | Réunion de lundi", "[m2]", "Épreuve E5",
+                "[m3]", "Ciné");
+        assertThat(result.indexOf("[m1]")).isLessThan(result.indexOf("[m2]"));
+        assertThat(result.indexOf("[m2]")).isLessThan(result.indexOf("[m3]"));
+        assertThat(gmailPaths()).containsExactly("/gmail/v1/users/me/messages", "/batch/gmail/v1");
+        var batch = google.requests().stream().filter(r -> r.path().equals("/batch/gmail/v1")).findFirst().orElseThrow();
+        assertThat(batch.body()).contains("GET /gmail/v1/users/me/messages/m1?format=metadata&metadataHeaders=From"
+                + "&metadataHeaders=Subject&metadataHeaders=Date HTTP/1.1");
+    }
+
+    @Test
+    void unLotRefuseParGoogleRetombeSurUnAppelParMail() {
+        connect();
+        addThreeMails();
+        google.batchRejected = true;
+
+        String result = tool("mails", "search_mails").call(new ToolInput(Map.of()), context);
+
+        assertThat(result).contains("Réunion de lundi", "Épreuve E5", "Ciné");
+        assertThat(gmailPaths()).containsExactly("/gmail/v1/users/me/messages", "/batch/gmail/v1",
+                "/gmail/v1/users/me/messages/m1", "/gmail/v1/users/me/messages/m2", "/gmail/v1/users/me/messages/m3");
+    }
+
+    @Test
+    void unMailLimiteDansLeLotEstReluSeul() {
+        connect();
+        addThreeMails();
+        google.throttledInBatch.add("m2");
+
+        String result = tool("mails", "search_mails").call(new ToolInput(Map.of()), context);
+
+        assertThat(result).contains("Réunion de lundi", "Épreuve E5", "Ciné");
+        assertThat(gmailPaths()).containsExactly("/gmail/v1/users/me/messages", "/batch/gmail/v1",
+                "/gmail/v1/users/me/messages/m2");
+    }
+
     @Test
     void repondreAUnMailConserveLeFilEtNEnvoieQuApresConfirmation() {
         connect();
