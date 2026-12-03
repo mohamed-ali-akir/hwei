@@ -48,6 +48,10 @@ class FrenchTimeTest {
             "le 3|2026-11-03T09:00",
             "le 2 janvier|2027-01-02T09:00",
             "2026-12-24|2026-12-24T09:00",
+            // forme ISO demandée par les consignes communes des agents
+            "2026-10-21T18:00|2026-10-21T18:00",
+            "2026-10-21T18:00:00|2026-10-21T18:00",
+            "2026-10-21 18:00|2026-10-21T18:00",
     })
     void lesMomentsCourantsSontCompris(String text, String expected) {
         assertThat(FrenchTime.parse(text, NOW)).hasValueSatisfying(at ->
