@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
@@ -21,6 +22,9 @@ import tools.jackson.databind.JsonNode;
 public class CalendarClient {
 
     static final int MAX_EVENTS = 100;
+    private static final DateTimeFormatter LOCAL_DATE_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss");
+    /** Identifiant d'événement Google : lettres, chiffres, « _ » et « - » ; jamais « / », « . » ni « ? ». */
+    private static final Pattern EVENT_ID = Pattern.compile("[A-Za-z0-9_-]{1,1024}");
 
     private final GoogleApi api;
     private final String baseUrl;
@@ -42,18 +46,25 @@ public class CalendarClient {
     }
 
     public List<Event> list(ZonedDateTime from, ZonedDateTime to, String query, int max) {
+        // Les valeurs passent en variables : elles sont encodées en entier (le « + » d'un décalage horaire,
+        // les accolades d'une recherche), au lieu d'être lues comme un gabarit d'URI.
+        var values = new LinkedHashMap<String, Object>();
+        values.put("timeMin", from.toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        values.put("timeMax", to.toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        values.put("timeZone", from.getZone().getId());
         var uri = UriComponentsBuilder.fromUriString(baseUrl)
                 .path("/calendars/primary/events")
-                .queryParam("timeMin", from.toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
-                .queryParam("timeMax", to.toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+                .queryParam("timeMin", "{timeMin}")
+                .queryParam("timeMax", "{timeMax}")
                 .queryParam("singleEvents", true)
                 .queryParam("orderBy", "startTime")
                 .queryParam("maxResults", Math.clamp(max, 1, MAX_EVENTS))
-                .queryParam("timeZone", from.getZone().getId());
+                .queryParam("timeZone", "{timeZone}");
         if (query != null && !query.isBlank()) {
-            uri.queryParam("q", query);
+            uri.queryParam("q", "{q}");
+            values.put("q", query);
         }
-        JsonNode body = api.get(uri.encode().build().toUri());
+        JsonNode body = api.get(uri.encode().buildAndExpand(values).toUri());
         List<Event> events = new ArrayList<>();
         for (JsonNode item : body.path("items")) {
             if ("cancelled".equals(item.path("status").asString(""))) {
@@ -78,14 +89,22 @@ public class CalendarClient {
             body.put("start", Map.of("date", event.start().toLocalDate().toString()));
             body.put("end", Map.of("date", event.end().toLocalDate().plusDays(1).toString()));
         } else {
-            body.put("start", Map.of("dateTime", event.start().toString(), "timeZone", zone.getId()));
-            body.put("end", Map.of("dateTime", event.end().toString(), "timeZone", zone.getId()));
+            // Secondes toujours écrites (RFC 3339) : LocalDateTime.toString() les omet quand elles valent 0.
+            body.put("start", Map.of("dateTime", event.start().format(LOCAL_DATE_TIME), "timeZone", zone.getId()));
+            body.put("end", Map.of("dateTime", event.end().format(LOCAL_DATE_TIME), "timeZone", zone.getId()));
         }
         return toEvent(api.post(eventsUri(null), body), zone);
     }
 
     public void delete(String eventId) {
+        if (!isEventId(eventId)) {
+            throw new IllegalArgumentException("Identifiant d'événement invalide");
+        }
         api.delete(eventsUri(eventId));
+    }
+
+    public static boolean isEventId(String eventId) {
+        return eventId != null && EVENT_ID.matcher(eventId).matches();
     }
 
     private URI eventsUri(String eventId) {

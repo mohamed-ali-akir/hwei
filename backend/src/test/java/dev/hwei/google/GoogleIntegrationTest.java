@@ -285,6 +285,42 @@ class GoogleIntegrationTest {
         var created = google.requests().stream()
                 .filter(r -> r.method().equals("POST") && r.path().startsWith("/calendar")).findFirst().orElseThrow();
         assertThat(created.body()).contains("Révision BTS").contains("2026-10-21T19:00");
+        // RFC 3339 exige les secondes : « 2026-10-21T18:00 » seul n'est pas une date-heure valide pour Google.
+        assertThat(created.body()).contains("\"dateTime\":\"2026-10-21T18:00:00\"", "\"dateTime\":\"2026-10-21T19:00:00\"");
+    }
+
+    @Test
+    void uneRechercheAvecAccoladesEstEnvoyeeTelleQuelle() {
+        connect();
+
+        tool("mails", "search_mails").call(new ToolInput(Map.of("query", "from:{lea@exemple.fr tuteur@exemple.fr}")),
+                context);
+        tool("agenda", "list_events").call(new ToolInput(Map.of("query", "{Révision}")), context);
+
+        var mailSearch = google.requests().stream().filter(r -> r.path().equals("/gmail/v1/users/me/messages"))
+                .findFirst().orElseThrow();
+        assertThat(java.net.URLDecoder.decode(mailSearch.query(), StandardCharsets.UTF_8))
+                .contains("q=from:{lea@exemple.fr tuteur@exemple.fr}");
+        var eventSearch = google.requests().stream().filter(r -> r.path().startsWith("/calendar")).findFirst().orElseThrow();
+        assertThat(java.net.URLDecoder.decode(eventSearch.query(), StandardCharsets.UTF_8)).contains("q={Révision}");
+    }
+
+    @Test
+    void unIdentifiantDEvenementQuiSortDuCheminEstRefuse() {
+        connect();
+
+        for (String id : List.of("..", "abc/../..", "abc?x=1", "{id}")) {
+            assertThatThrownBy(() -> tool("agenda", "propose_delete_event")
+                    .call(new ToolInput(Map.of("event_id", id, "title", "Réunion")), context))
+                    .as(id).isInstanceOf(ToolException.class).hasMessageContaining("Identifiant d'événement invalide");
+        }
+        assertThat(proposed).isEmpty();
+
+        tool("agenda", "propose_delete_event")
+                .call(new ToolInput(Map.of("event_id", "evt_20261021T160000Z", "title", "Réunion")), context);
+        actions.approve(proposed.getFirst().id());
+        assertThat(google.requests()).anyMatch(r -> r.method().equals("DELETE")
+                && r.path().equals("/calendar/v3/calendars/primary/events/evt_20261021T160000Z"));
     }
 
     @Test

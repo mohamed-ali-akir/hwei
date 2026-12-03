@@ -59,10 +59,12 @@ public class GmailClient {
     }
 
     public List<MailSummary> search(String query, int max) {
+        // La requête passe en variable : ses accolades (« from:{a b} », le OU de Gmail) ne sont pas lues
+        // comme un gabarit d'URI, et tous ses caractères spéciaux sont encodés.
         var uri = UriComponentsBuilder.fromUriString(baseUrl).path("/users/me/messages")
-                .queryParam("q", query)
+                .queryParam("q", "{q}")
                 .queryParam("maxResults", Math.clamp(max, 1, MAX_RESULTS))
-                .encode().build().toUri();
+                .encode().buildAndExpand(Map.of("q", query)).toUri();
         List<String> ids = new ArrayList<>();
         for (JsonNode ref : api.get(uri).path("messages")) {
             ids.add(ref.path("id").asString());

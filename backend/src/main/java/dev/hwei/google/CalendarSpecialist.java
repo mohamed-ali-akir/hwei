@@ -301,6 +301,9 @@ class CalendarSpecialist {
             @Override
             public String call(ToolInput input, ToolContext context) {
                 String id = input.requireString("event_id", 1024);
+                if (!CalendarClient.isEventId(id)) {
+                    throw new ToolException("Identifiant d'événement invalide : reprends celui donné par list_events.");
+                }
                 String title = input.requireString("title", 300);
                 PendingActionView action = actions.propose(context.conversationId(), DELETE,
                         "Supprimer « " + title + " » de l'agenda", Map.of("eventId", id, "title", title));
