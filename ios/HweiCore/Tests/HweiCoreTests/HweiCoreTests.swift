@@ -159,6 +159,39 @@ final class ActionDetailsTests: XCTestCase {
     }
 }
 
+final class ActionListTests: XCTestCase {
+
+    private let revisions = UUID()
+    private let stage = UUID()
+
+    private func action(_ id: String, conversation: UUID?, status: String) throws -> PendingAction {
+        let conversationJSON = conversation.map { "\"\($0.uuidString)\"" } ?? "null"
+        let json = """
+            {"id":"\(id)","conversationId":\(conversationJSON),"kind":"task.create","executor":"SERVER",
+             "summary":"Ajouter une tâche","payload":{},"status":"\(status)","result":null,
+             "createdAt":"2026-10-18T21:31:24Z","decidedAt":null}
+            """
+        return try HweiDate.decoder.decode(PendingAction.self, from: Data(json.utf8))
+    }
+
+    func testUneDecisionMetAJourLaCarteDejaAffichee() throws {
+        let pending = try action("6f1c2a8e-0000-4000-8000-000000000010", conversation: revisions, status: "PENDING")
+        let executed = try action("6f1c2a8e-0000-4000-8000-000000000010", conversation: revisions, status: "EXECUTED")
+
+        let list = ActionList.upsert(executed, into: [pending], current: revisions)
+
+        XCTAssertEqual(list.map(\.status), [.executed])
+    }
+
+    func testUneDecisionRevenueApresUnChangementDeConversationNyApparaitPas() throws {
+        let decided = try action("6f1c2a8e-0000-4000-8000-000000000011", conversation: revisions, status: "EXECUTED")
+
+        XCTAssertTrue(ActionList.upsert(decided, into: [], current: stage).isEmpty)
+        XCTAssertTrue(ActionList.upsert(decided, into: [], current: nil).isEmpty, "nouvelle discussion ouverte")
+        XCTAssertEqual(ActionList.upsert(decided, into: [], current: revisions).count, 1)
+    }
+}
+
 final class StreamTargetTests: XCTestCase {
 
     private let revisions = UUID()
