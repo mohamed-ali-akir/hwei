@@ -2,7 +2,8 @@
 # (Sans Docker : cd backend && ./mvnw spring-boot:test-run -Dspring-boot.test-run.main-class=dev.hwei.LocalHweiApplication)
 services:
   postgres:
-    image: postgres:17-alpine
+    # Image épinglée par empreinte (postgres:17-alpine au 21/11/2026), mise à jour par Dependabot.
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     container_name: hwei-postgres
     restart: unless-stopped
     environment:
