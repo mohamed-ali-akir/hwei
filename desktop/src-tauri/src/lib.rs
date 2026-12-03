@@ -359,10 +359,10 @@ async fn download_voice_model(app: AppHandle, id: String) -> Result<(), String> 
             }
         })
     })
-    .await
-    .map_err(|e| format!("Téléchargement interrompu : {e}"))?;
+    .await;
+    // Le verrou est rendu avant toute sortie, même si la tâche de téléchargement a été interrompue.
     state.downloading.store(false, Ordering::SeqCst);
-    result?;
+    result.map_err(|e| format!("Téléchargement interrompu : {e}"))??;
     // Le modèle vient d'arriver : la voix peut démarrer si elle était déjà activée.
     let settings = state.settings.lock().expect("verrou des réglages").clone();
     configure_voice(&state, &settings);
