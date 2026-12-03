@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Shell } from "../App";
 import { DEFAULT_SETTINGS } from "../lib/platform";
 import type { Briefing, ChatEvent, Conversation, Memory, PendingAction, Task } from "../lib/types";
 import { ActionCard } from "./ActionCard";
@@ -38,7 +39,10 @@ const hwei = {
   reminder: null,
   status: "online",
   settings: DEFAULT_SETTINGS,
-  voiceCommand: null,
+  voiceCommand: null as { id: number; text: string } | null,
+  voiceState: "idle",
+  voiceNotice: null,
+  dismissReminder: vi.fn(),
   onAction: vi.fn(() => () => {}),
   consumeVoiceCommand: vi.fn(),
   speak: vi.fn(),
@@ -395,5 +399,32 @@ describe("SettingsView", () => {
 
     expect(container.querySelector('[role="status"]')?.textContent).toBe("Profils : Les profils doivent être une liste JSON");
     expect(hwei.updateSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe("Shell", () => {
+  afterEach(() => {
+    hwei.voiceCommand = null;
+  });
+
+  it("une commande dictée depuis un autre onglet rouvre la discussion et y est envoyée", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    api.listConversations.mockResolvedValue([]);
+    api.briefing.mockResolvedValue(BRIEFING);
+    api.tasks.mockResolvedValue([]);
+    api.chat.mockResolvedValue(undefined);
+    hwei.consumeVoiceCommand.mockImplementation(() => {
+      hwei.voiceCommand = null;
+    });
+    await render(<Shell />);
+    await click(button("Tâches"));
+    expect(container.querySelector('[aria-label="Message pour Hwei"]')).toBeNull();
+
+    hwei.voiceCommand = { id: 1, text: "Ajoute une tâche pour demain" };
+    await render(<Shell />);
+
+    expect(container.querySelector('[aria-label="Message pour Hwei"]')).not.toBeNull();
+    expect(api.chat).toHaveBeenCalledTimes(1);
+    expect(api.chat).toHaveBeenCalledWith(null, "Ajoute une tâche pour demain", expect.any(Function), expect.any(AbortSignal));
   });
 });
