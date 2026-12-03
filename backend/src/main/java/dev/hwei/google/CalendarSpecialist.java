@@ -93,23 +93,29 @@ class CalendarSpecialist {
     }
 
     static String format(Event event) {
-        var line = new StringBuilder("- [").append(event.id()).append("] ");
-        if (event.start() != null) {
-            line.append(DISPLAY.format(event.start())).append(" → ")
-                    .append(event.end() != null && event.end().toLocalDate().equals(event.start().toLocalDate())
-                            ? event.end().toLocalTime().toString() : event.end() == null ? "?" : DISPLAY.format(event.end()));
-        } else if (event.allDayStart() != null) {
-            line.append(DAY.format(event.allDayStart()));
-            if (event.allDayEnd() != null && !event.allDayEnd().equals(event.allDayStart())) {
-                line.append(" → ").append(DAY.format(event.allDayEnd()));
-            }
-            line.append(" (journée entière)");
-        }
+        var line = new StringBuilder("- [").append(event.id()).append("] ").append(when(event));
         line.append(" : ").append(event.title());
         if (event.location() != null) {
             line.append(" | lieu : ").append(event.location());
         }
         return line.toString();
+    }
+
+    /** Date et heures d'un événement, comme dans la liste (« ven. 23 oct. 18:00 → 19:00 »). */
+    static String when(Event event) {
+        var text = new StringBuilder();
+        if (event.start() != null) {
+            text.append(DISPLAY.format(event.start())).append(" → ")
+                    .append(event.end() != null && event.end().toLocalDate().equals(event.start().toLocalDate())
+                            ? event.end().toLocalTime().toString() : event.end() == null ? "?" : DISPLAY.format(event.end()));
+        } else if (event.allDayStart() != null) {
+            text.append(DAY.format(event.allDayStart()));
+            if (event.allDayEnd() != null && !event.allDayEnd().equals(event.allDayStart())) {
+                text.append(" → ").append(DAY.format(event.allDayEnd()));
+            }
+            text.append(" (journée entière)");
+        }
+        return text.toString();
     }
 
     static final class Agent implements Specialist {
@@ -167,7 +173,7 @@ class CalendarSpecialist {
             return clock.getZone();
         }
 
-        private static String wrapGoogleErrors(java.util.function.Supplier<String> call) {
+        private static <T> T wrapGoogleErrors(java.util.function.Supplier<T> call) {
             try {
                 return call.get();
             } catch (GoogleApiException | GoogleNotConnectedException e) {
@@ -293,9 +299,7 @@ class CalendarSpecialist {
             @Override
             public Map<String, Object> inputSchema() {
                 return Schemas.object(Map.of(
-                        "event_id", Schemas.string("Identifiant de l'événement"),
-                        "title", Schemas.string("Titre de l'événement, pour que l'utilisateur sache lequel")),
-                        List.of("event_id", "title"));
+                        "event_id", Schemas.string("Identifiant de l'événement")), List.of("event_id"));
             }
 
             @Override
@@ -304,9 +308,13 @@ class CalendarSpecialist {
                 if (!CalendarClient.isEventId(id)) {
                     throw new ToolException("Identifiant d'événement invalide : reprends celui donné par list_events.");
                 }
-                String title = input.requireString("title", 300);
+                // La carte montre le titre et la date lus chez Google, jamais un titre écrit par le modèle :
+                // l'utilisateur confirme la suppression de l'événement réellement visé.
+                Event event = wrapGoogleErrors(() -> calendar.get(id, zone()));
+                String title = event.title();
                 PendingActionView action = actions.propose(context.conversationId(), DELETE,
-                        "Supprimer « " + title + " » de l'agenda", Map.of("eventId", id, "title", title));
+                        "Supprimer « " + title + " » (" + when(event) + ") de l'agenda",
+                        Map.of("eventId", id, "title", title));
                 context.progress().onActionProposed(action);
                 return "Proposition de suppression créée (" + action.id() + "), en attente de confirmation.";
             }
