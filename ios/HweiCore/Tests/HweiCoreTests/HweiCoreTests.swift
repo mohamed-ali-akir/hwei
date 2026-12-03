@@ -158,3 +158,30 @@ final class ActionDetailsTests: XCTestCase {
         XCTAssertEqual(try action(kind: "task.complete", payload: #"{"taskId":"x"}"#).details, [])
     }
 }
+
+final class StreamTargetTests: XCTestCase {
+
+    private let revisions = UUID()
+    private let stage = UUID()
+
+    func testLaReponseSAfficheDansLaConversationDeLEnvoi() {
+        let target = StreamTarget(conversation: revisions)
+        XCTAssertTrue(target.isVisible(current: revisions))
+        XCTAssertFalse(target.isVisible(current: stage), "l'utilisateur a ouvert une autre conversation")
+        XCTAssertFalse(target.isVisible(current: nil), "l'utilisateur a commencé une nouvelle discussion")
+    }
+
+    func testUneNouvelleDiscussionPrendLIdentifiantDuServeur() {
+        var target = StreamTarget(conversation: nil)
+        XCTAssertEqual(target.adopt(revisions, current: nil), revisions)
+        XCTAssertEqual(target.conversation, revisions)
+        XCTAssertTrue(target.isVisible(current: revisions))
+    }
+
+    func testUneNouvelleDiscussionNeRamenePasLUtilisateurQuiEstPasseAilleurs() {
+        var target = StreamTarget(conversation: nil)
+        XCTAssertNil(target.adopt(revisions, current: stage))
+        XCTAssertEqual(target.conversation, revisions)
+        XCTAssertFalse(target.isVisible(current: stage))
+    }
+}

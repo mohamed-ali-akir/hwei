@@ -76,7 +76,7 @@ export function MemoryView() {
                 Modifier
               </button>
               <button type="button" className="icon" aria-label={`Oublier : ${memory.content}`}
-                onClick={() => void run(() => api!.deleteMemory(memory.id))}>
+                onClick={() => window.confirm(`Oublier « ${memory.content} » ?`) && void run(() => api!.deleteMemory(memory.id))}>
                 ×
               </button>
             </li>

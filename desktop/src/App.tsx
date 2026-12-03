@@ -15,9 +15,16 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "settings", label: "Réglages" },
 ];
 
-function Shell() {
-  const { status, reminder, dismissReminder, retry, voiceState, voiceNotice, settings } = useHwei();
+export function Shell() {
+  const { status, reminder, dismissReminder, retry, voiceState, voiceNotice, voiceCommand, settings } = useHwei();
   const [view, setView] = useState<View>("chat");
+
+  // Une commande dictée part dans la discussion : elle doit être affichée pour l'envoyer.
+  useEffect(() => {
+    if (voiceCommand) {
+      setView("chat");
+    }
+  }, [voiceCommand]);
 
   // Sans jeton ou avec un jeton refusé, rien ne marche : on ouvre directement les réglages.
   useEffect(() => {

@@ -40,7 +40,9 @@ struct RootView: View {
         }
         .tint(.purple)
         .onAppear {
-            if model.connection == .notConfigured {
+            // Les réglages enregistrés, pas l'état de connexion : il vaut encore .notConfigured
+            // tant que refreshConnection() n'a pas tourné, et ouvrirait les réglages à chaque lancement.
+            if HweiClient.fromSettings() == nil {
                 tab = 2
             }
         }

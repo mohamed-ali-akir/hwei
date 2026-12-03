@@ -109,10 +109,6 @@ export class HweiApi {
     return this.json("POST", "/api/v1/tasks", draft);
   }
 
-  updateTask(id: string, draft: TaskDraft): Promise<Task> {
-    return this.json("PUT", `/api/v1/tasks/${encodeURIComponent(id)}`, draft);
-  }
-
   completeTask(id: string): Promise<Task> {
     return this.json("POST", `/api/v1/tasks/${encodeURIComponent(id)}/complete`);
   }

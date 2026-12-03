@@ -1,20 +1,31 @@
 package dev.hwei.google;
 
 import dev.hwei.config.HweiProperties;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Gmail : recherche, lecture et envoi de mails texte. */
 @Component
 public class GmailClient {
+
+    private static final Logger log = LoggerFactory.getLogger(GmailClient.class);
 
     static final int MAX_RESULTS = 25;
     static final int MAX_BODY_CHARS = 12_000;
@@ -22,11 +33,18 @@ public class GmailClient {
     static final Pattern EMAIL = Pattern.compile("^[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9.-]{1,253}\\.[A-Za-z]{2,63}$");
 
     private final GoogleApi api;
+    private final JsonMapper json;
     private final String baseUrl;
+    /** Adresse des lots : https://gmail.googleapis.com/batch/gmail/v1 pour l'API https://gmail.googleapis.com/gmail/v1. */
+    private final URI batchUrl;
 
-    GmailClient(GoogleApi api, HweiProperties properties) {
+    GmailClient(GoogleApi api, JsonMapper json, HweiProperties properties) {
         this.api = api;
+        this.json = json;
         this.baseUrl = properties.google().gmailApiUrl();
+        URI base = URI.create(baseUrl);
+        this.batchUrl = UriComponentsBuilder.fromUri(base).replacePath("/batch" + base.getRawPath())
+                .replaceQuery(null).build(true).toUri();
     }
 
     public record MailSummary(String id, String threadId, String from, String subject, String date, String snippet,
@@ -41,15 +59,98 @@ public class GmailClient {
     }
 
     public List<MailSummary> search(String query, int max) {
+        // La requête passe en variable : ses accolades (« from:{a b} », le OU de Gmail) ne sont pas lues
+        // comme un gabarit d'URI, et tous ses caractères spéciaux sont encodés.
         var uri = UriComponentsBuilder.fromUriString(baseUrl).path("/users/me/messages")
-                .queryParam("q", query)
+                .queryParam("q", "{q}")
                 .queryParam("maxResults", Math.clamp(max, 1, MAX_RESULTS))
-                .encode().build().toUri();
-        List<MailSummary> result = new ArrayList<>();
+                .encode().buildAndExpand(Map.of("q", query)).toUri();
+        List<String> ids = new ArrayList<>();
         for (JsonNode ref : api.get(uri).path("messages")) {
-            result.add(summary(fetch(ref.path("id").asString(), "metadata")));
+            ids.add(ref.path("id").asString());
+        }
+        // Les en-têtes de tous les mails arrivent en un seul appel ; un mail absent du lot est relu seul.
+        Map<String, JsonNode> fetched = ids.size() > 1 ? fetchBatch(ids, "metadata") : Map.of();
+        List<MailSummary> result = new ArrayList<>();
+        for (String id : ids) {
+            JsonNode message = fetched.get(id);
+            result.add(summary(message != null ? message : fetch(id, "metadata")));
         }
         return result;
+    }
+
+    /**
+     * Lit plusieurs mails en une seule requête (API batch de Google) au lieu d'un appel par mail.
+     * Rend les mails reçus, par identifiant. Si Google refuse le lot lui-même (format non compris),
+     * la carte est vide et chaque mail est relu seul, comme avant les lots.
+     */
+    private Map<String, JsonNode> fetchBatch(List<String> ids, String format) {
+        String boundary = "hwei_" + UUID.randomUUID().toString().replace("-", "");
+        var body = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            URI part = messageUri(ids.get(i), format);
+            body.append("--").append(boundary).append("\r\n")
+                    .append("Content-Type: application/http\r\n")
+                    .append("Content-ID: <item").append(i).append(">\r\n\r\n")
+                    .append("GET ").append(part.getRawPath()).append('?').append(part.getRawQuery())
+                    .append(" HTTP/1.1\r\n\r\n");
+        }
+        body.append("--").append(boundary).append("--\r\n");
+        GoogleApi.Raw response;
+        try {
+            response = api.postBatch(batchUrl, boundary, body.toString());
+        } catch (GoogleApiException e) {
+            // Jeton refusé, quota, panne ou Google injoignable : les appels un par un échoueraient pareil.
+            int status = e.status();
+            if (status < 400 || status >= 500 || status == 401 || status == 403 || status == 429) {
+                throw e;
+            }
+            log.warn("Lot Gmail refusé ({}) : lecture des mails un par un", status);
+            return Map.of();
+        }
+        return parseBatch(response.contentType(), response.body(), Set.copyOf(ids), json);
+    }
+
+    /**
+     * Découpe la réponse d'un lot : chaque partie contient une réponse HTTP (statut, en-têtes, ligne vide, JSON).
+     * Seules les parties en 200 dont l'identifiant a été demandé sont gardées ; les autres seront relues seules.
+     */
+    static Map<String, JsonNode> parseBatch(MediaType contentType, String body, Set<String> wanted, JsonMapper json) {
+        String boundary = contentType == null ? null : contentType.getParameter("boundary");
+        if (boundary == null || boundary.isBlank()) {
+            log.warn("Réponse de lot Gmail sans limite entre les parties : lecture des mails un par un");
+            return Map.of();
+        }
+        if (boundary.length() > 1 && boundary.startsWith("\"") && boundary.endsWith("\"")) {
+            boundary = boundary.substring(1, boundary.length() - 1);
+        }
+        Map<String, JsonNode> found = new HashMap<>();
+        for (String part : body.replace("\r\n", "\n").split(Pattern.quote("--" + boundary))) {
+            int partHeadersEnd = part.indexOf("\n\n");
+            if (partHeadersEnd < 0) {
+                continue;
+            }
+            String http = part.substring(partHeadersEnd + 2);
+            int statusEnd = http.indexOf('\n');
+            int headersEnd = http.indexOf("\n\n");
+            if (!http.startsWith("HTTP/") || statusEnd < 0 || headersEnd < 0) {
+                continue;
+            }
+            String[] status = http.substring(0, statusEnd).split(" ");
+            if (status.length < 2 || !status[1].equals("200")) {
+                continue;
+            }
+            try {
+                JsonNode message = json.readTree(http.substring(headersEnd + 2).strip());
+                String id = message.path("id").asString("");
+                if (wanted.contains(id)) {
+                    found.put(id, message);
+                }
+            } catch (JacksonException e) {
+                // Partie illisible : le mail sera relu seul.
+            }
+        }
+        return found;
     }
 
     public Mail read(String id) {
@@ -110,6 +211,10 @@ public class GmailClient {
     }
 
     private JsonNode fetch(String id, String format) {
+        return api.get(messageUri(id, format));
+    }
+
+    private URI messageUri(String id, String format) {
         if (!id.matches("[A-Za-z0-9_-]{1,128}")) {
             throw new IllegalArgumentException("Identifiant de mail invalide");
         }
@@ -118,7 +223,7 @@ public class GmailClient {
         if ("metadata".equals(format)) {
             builder.queryParam("metadataHeaders", "From", "Subject", "Date");
         }
-        return api.get(builder.encode().buildAndExpand(Map.of("id", id)).toUri());
+        return builder.encode().buildAndExpand(Map.of("id", id)).toUri();
     }
 
     private static MailSummary summary(JsonNode message) {

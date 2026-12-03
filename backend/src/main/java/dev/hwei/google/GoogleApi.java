@@ -2,6 +2,7 @@ package dev.hwei.google;
 
 import dev.hwei.common.Logs;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.Function;
@@ -53,17 +54,42 @@ public class GoogleApi {
         });
     }
 
+    /** Réponse brute d'un lot : son type de contenu (qui porte la limite entre les parties) et son corps. */
+    public record Raw(MediaType contentType, String body) {
+    }
+
+    /**
+     * Lot de requêtes (API batch de Google, corps multipart/mixed). Réservé aux lots de lectures : il est donc
+     * retenté comme une lecture après une erreur passagère.
+     */
+    public Raw postBatch(URI uri, String boundary, String body) {
+        return run(token -> {
+            var entity = http.post().uri(uri).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .contentType(MediaType.parseMediaType("multipart/mixed; boundary=" + boundary))
+                    .body(body.getBytes(StandardCharsets.UTF_8))
+                    .retrieve().toEntity(byte[].class);
+            // Lu en octets puis décodé en UTF-8 : sans charset dans l'en-tête, une chaîne serait lue en ISO-8859-1.
+            byte[] bytes = entity.getBody();
+            return new Raw(entity.getHeaders().getContentType(),
+                    bytes == null ? "" : new String(bytes, StandardCharsets.UTF_8));
+        }, true);
+    }
+
     private JsonNode execute(Function<String, String> call) {
         return execute(call, false);
+    }
+
+    private JsonNode execute(Function<String, String> call, boolean idempotent) {
+        return parse(run(call, idempotent));
     }
 
     /**
      * @param idempotent la requête peut être rejouée sans effet de bord (lecture) : elle est retentée après une
      *                   erreur passagère de Google (429, 5xx). Un envoi de mail ne l'est jamais, pour ne pas partir deux fois.
      */
-    private JsonNode execute(Function<String, String> call, boolean idempotent) {
+    private <T> T run(Function<String, T> call, boolean idempotent) {
         try {
-            return parse(idempotent ? withTransientRetry(call) : callWithRetry(call));
+            return idempotent ? withTransientRetry(call) : callWithRetry(call);
         } catch (RestClientResponseException e) {
             int status = e.getStatusCode().value();
             log.warn("Erreur Google {} : {}", status, Logs.body(e.getResponseBodyAsString()));
@@ -81,7 +107,7 @@ public class GoogleApi {
     /** Attentes avant chaque nouvel essai d'une lecture après une erreur passagère. */
     static final List<Duration> TRANSIENT_BACKOFF = List.of(Duration.ofMillis(300), Duration.ofMillis(900));
 
-    private String withTransientRetry(Function<String, String> call) {
+    private <T> T withTransientRetry(Function<String, T> call) {
         for (int attempt = 0; ; attempt++) {
             try {
                 return callWithRetry(call);
@@ -101,7 +127,7 @@ public class GoogleApi {
         }
     }
 
-    private String callWithRetry(Function<String, String> call) {
+    private <T> T callWithRetry(Function<String, T> call) {
         try {
             return call.apply(auth.accessToken());
         } catch (RestClientResponseException e) {

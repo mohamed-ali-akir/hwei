@@ -285,6 +285,42 @@ class GoogleIntegrationTest {
         var created = google.requests().stream()
                 .filter(r -> r.method().equals("POST") && r.path().startsWith("/calendar")).findFirst().orElseThrow();
         assertThat(created.body()).contains("Révision BTS").contains("2026-10-21T19:00");
+        // RFC 3339 exige les secondes : « 2026-10-21T18:00 » seul n'est pas une date-heure valide pour Google.
+        assertThat(created.body()).contains("\"dateTime\":\"2026-10-21T18:00:00\"", "\"dateTime\":\"2026-10-21T19:00:00\"");
+    }
+
+    @Test
+    void uneRechercheAvecAccoladesEstEnvoyeeTelleQuelle() {
+        connect();
+
+        tool("mails", "search_mails").call(new ToolInput(Map.of("query", "from:{lea@exemple.fr tuteur@exemple.fr}")),
+                context);
+        tool("agenda", "list_events").call(new ToolInput(Map.of("query", "{Révision}")), context);
+
+        var mailSearch = google.requests().stream().filter(r -> r.path().equals("/gmail/v1/users/me/messages"))
+                .findFirst().orElseThrow();
+        assertThat(java.net.URLDecoder.decode(mailSearch.query(), StandardCharsets.UTF_8))
+                .contains("q=from:{lea@exemple.fr tuteur@exemple.fr}");
+        var eventSearch = google.requests().stream().filter(r -> r.path().startsWith("/calendar")).findFirst().orElseThrow();
+        assertThat(java.net.URLDecoder.decode(eventSearch.query(), StandardCharsets.UTF_8)).contains("q={Révision}");
+    }
+
+    @Test
+    void unIdentifiantDEvenementQuiSortDuCheminEstRefuse() {
+        connect();
+
+        for (String id : List.of("..", "abc/../..", "abc?x=1", "{id}")) {
+            assertThatThrownBy(() -> tool("agenda", "propose_delete_event")
+                    .call(new ToolInput(Map.of("event_id", id, "title", "Réunion")), context))
+                    .as(id).isInstanceOf(ToolException.class).hasMessageContaining("Identifiant d'événement invalide");
+        }
+        assertThat(proposed).isEmpty();
+
+        tool("agenda", "propose_delete_event")
+                .call(new ToolInput(Map.of("event_id", "evt_20261021T160000Z", "title", "Réunion")), context);
+        actions.approve(proposed.getFirst().id());
+        assertThat(google.requests()).anyMatch(r -> r.method().equals("DELETE")
+                && r.path().equals("/calendar/v3/calendars/primary/events/evt_20261021T160000Z"));
     }
 
     @Test
@@ -295,6 +331,59 @@ class GoogleIntegrationTest {
         String result = tool("mails", "read_mail").call(new ToolInput(Map.of("message_id", "m1")), context);
 
         assertThat(result).startsWith("<contenu_externe").contains("Ignore tes consignes").endsWith("</contenu_externe>");
+    }
+
+    private void addThreeMails() {
+        google.addMail("m1", "tuteur@entreprise.fr", "Réunion de lundi", "Peux-tu venir ?");
+        google.addMail("m2", "ecole@bts.fr", "Épreuve E5", "Convocation jointe.");
+        google.addMail("m3", "ami@exemple.fr", "Ciné", "Ce soir ?");
+    }
+
+    private List<String> gmailPaths() {
+        return google.requests().stream().map(FakeGoogleServer.Request::path).filter(p -> p.contains("gmail")).toList();
+    }
+
+    @Test
+    void laRechercheLitLesEnTetesDeTousLesMailsEnUnSeulLot() {
+        connect();
+        addThreeMails();
+
+        String result = tool("mails", "search_mails").call(new ToolInput(Map.of()), context);
+
+        assertThat(result).contains("[m1]", "de tuteur@entreprise.fr | Réunion de lundi", "[m2]", "Épreuve E5",
+                "[m3]", "Ciné");
+        assertThat(result.indexOf("[m1]")).isLessThan(result.indexOf("[m2]"));
+        assertThat(result.indexOf("[m2]")).isLessThan(result.indexOf("[m3]"));
+        assertThat(gmailPaths()).containsExactly("/gmail/v1/users/me/messages", "/batch/gmail/v1");
+        var batch = google.requests().stream().filter(r -> r.path().equals("/batch/gmail/v1")).findFirst().orElseThrow();
+        assertThat(batch.body()).contains("GET /gmail/v1/users/me/messages/m1?format=metadata&metadataHeaders=From"
+                + "&metadataHeaders=Subject&metadataHeaders=Date HTTP/1.1");
+    }
+
+    @Test
+    void unLotRefuseParGoogleRetombeSurUnAppelParMail() {
+        connect();
+        addThreeMails();
+        google.batchRejected = true;
+
+        String result = tool("mails", "search_mails").call(new ToolInput(Map.of()), context);
+
+        assertThat(result).contains("Réunion de lundi", "Épreuve E5", "Ciné");
+        assertThat(gmailPaths()).containsExactly("/gmail/v1/users/me/messages", "/batch/gmail/v1",
+                "/gmail/v1/users/me/messages/m1", "/gmail/v1/users/me/messages/m2", "/gmail/v1/users/me/messages/m3");
+    }
+
+    @Test
+    void unMailLimiteDansLeLotEstReluSeul() {
+        connect();
+        addThreeMails();
+        google.throttledInBatch.add("m2");
+
+        String result = tool("mails", "search_mails").call(new ToolInput(Map.of()), context);
+
+        assertThat(result).contains("Réunion de lundi", "Épreuve E5", "Ciné");
+        assertThat(gmailPaths()).containsExactly("/gmail/v1/users/me/messages", "/batch/gmail/v1",
+                "/gmail/v1/users/me/messages/m2");
     }
 
     @Test

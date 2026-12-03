@@ -7,7 +7,9 @@ import dev.hwei.google.GmailClient.OutgoingMail;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import tools.jackson.databind.json.JsonMapper;
 
 class GmailClientTest {
@@ -43,5 +45,29 @@ class GmailClientTest {
                 + "\"body\":{\"data\":\"" + html + "\"}}]}");
 
         assertThat(GmailClient.extractText(part)).isEqualTo("Bonjour Ali");
+    }
+
+    @Test
+    void unLotNeGardeQueLesReponses200DesMailsDemandes() {
+        var json = JsonMapper.builder().build();
+        // Limite entre guillemets dans l'en-tête, parties en erreur, intruse ou illisible.
+        String body = "--b-1\r\nContent-Type: application/http\r\nContent-ID: <response-item0>\r\n\r\n"
+                + "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+                + "{\"id\":\"m1\",\"snippet\":\"Réunion\"}\r\n"
+                + "--b-1\r\nContent-Type: application/http\r\n\r\n"
+                + "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\n\r\n{\"id\":\"m2\"}\r\n"
+                + "--b-1\r\nContent-Type: application/http\r\n\r\n"
+                + "HTTP/1.1 200 OK\r\n\r\n{\"id\":\"intrus\"}\r\n"
+                + "--b-1\r\nContent-Type: application/http\r\n\r\n"
+                + "HTTP/1.1 200 OK\r\n\r\n{pas du json\r\n"
+                + "--b-1--\r\n";
+
+        var found = GmailClient.parseBatch(MediaType.parseMediaType("multipart/mixed; boundary=\"b-1\""), body,
+                Set.of("m1", "m2", "m3"), json);
+
+        assertThat(found).containsOnlyKeys("m1");
+        assertThat(found.get("m1").path("snippet").asString()).isEqualTo("Réunion");
+        assertThat(GmailClient.parseBatch(MediaType.parseMediaType("multipart/mixed"), body, Set.of("m1"), json))
+                .isEmpty();
     }
 }

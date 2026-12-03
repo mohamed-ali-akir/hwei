@@ -57,6 +57,8 @@ pub fn fetch(backend_url: &str, token: &str, id: &str) -> Result<Value, String> 
     let agent = ureq::Agent::new_with_config(
         ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(10)))
+            // Comme backend.rs : une redirection n'est pas suivie, seule la réponse du backend local compte.
+            .max_redirects(0)
             // Le jeton ne part jamais vers un proxy défini dans l'environnement (HTTP_PROXY…).
             .proxy(None)
             .build(),
@@ -184,5 +186,31 @@ mod tests {
         assert!(request.starts_with(&format!("GET /api/v1/actions/{ID} ")), "{request}");
         assert!(request.to_lowercase().contains("authorization: bearer jeton-secret"), "{request}");
         assert_eq!(check(ID, &fetched).unwrap().kind, "pc.open_project");
+    }
+
+    #[test]
+    fn une_redirection_du_backend_n_est_pas_suivie() {
+        use std::io::{Read, Write};
+        // Second serveur qui répondrait une action confirmée : il ne doit jamais être joint.
+        let elsewhere = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let elsewhere_port = elsewhere.local_addr().unwrap().port();
+        elsewhere.set_nonblocking(true).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer).unwrap();
+            let response = format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{elsewhere_port}/api/v1/actions/{ID}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+
+        let result = fetch(&format!("http://127.0.0.1:{port}"), "jeton-secret", ID);
+
+        server.join().unwrap();
+        assert!(result.is_err(), "{result:?}");
+        assert!(elsewhere.accept().is_err(), "la redirection a été suivie");
     }
 }

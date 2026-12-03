@@ -111,29 +111,44 @@ final class AppModel {
             sending = false
             progress = nil
         }
+        // Si l'utilisateur ouvre une autre conversation pendant la réponse, la suite ne s'affiche pas chez elle.
+        var target = StreamTarget(conversation: currentConversation)
         do {
             try await client.chat(conversationId: currentConversation, message: message) { [weak self] event in
                 guard let self else { return }
+                let visible = target.isVisible(current: self.currentConversation)
                 switch event {
                 case .conversation(let conversation):
-                    self.currentConversation = conversation.id
+                    if let opened = target.adopt(conversation.id, current: self.currentConversation) {
+                        self.currentConversation = opened
+                    }
                 case .progress(let agent, let detail):
-                    self.progress = "\(agent) : \(detail)"
+                    if visible {
+                        self.progress = "\(agent) : \(detail)"
+                    }
                 case .action(let action):
-                    self.upsert(action)
+                    if visible {
+                        self.upsert(action)
+                    }
                 case .message(let reply):
-                    self.bubbles.append(Self.bubble(reply))
+                    if visible {
+                        self.bubbles.append(Self.bubble(reply))
+                    }
                     if spoken && AppSettings.speakReplies {
                         Speaker.shared.speak(reply.content)
                     }
                 case .error(let text):
-                    self.bubbles.append(Bubble(id: UUID(), kind: .error, text: text, date: Date()))
+                    if visible {
+                        self.bubbles.append(Bubble(id: UUID(), kind: .error, text: text, date: Date()))
+                    }
                 case .done, .unknown:
                     break
                 }
             }
         } catch {
-            bubbles.append(Bubble(id: UUID(), kind: .error, text: error.localizedDescription, date: Date()))
+            if target.isVisible(current: currentConversation) {
+                bubbles.append(Bubble(id: UUID(), kind: .error, text: error.localizedDescription, date: Date()))
+            }
         }
         await loadConversations()
     }

@@ -111,32 +111,45 @@ export function ChatView() {
     ]);
     const controller = new AbortController();
     abortRef.current = controller;
+    // Conversation de ce flux : si l'utilisateur en ouvre une autre pendant la réponse,
+    // la suite du flux ne doit ni s'afficher dans celle-ci ni l'y ramener.
+    let streamConversation = currentRef.current;
+    const visible = () => currentRef.current === streamConversation;
     try {
       await api.chat(
-        currentRef.current,
+        streamConversation,
         text,
         (e) => {
           switch (e.type) {
             case "conversation":
-              if (currentRef.current !== e.data.id) {
+              if (visible() && currentRef.current !== e.data.id) {
                 currentRef.current = e.data.id;
                 setCurrentId(e.data.id);
               }
+              streamConversation = e.data.id;
               break;
             case "progress":
-              setProgress(`${e.data.agent} : ${e.data.detail}`);
+              if (visible()) {
+                setProgress(`${e.data.agent} : ${e.data.detail}`);
+              }
               break;
             case "action":
-              setActions((previous) => new Map(previous).set(e.data.id, e.data));
+              if (visible()) {
+                setActions((previous) => new Map(previous).set(e.data.id, e.data));
+              }
               break;
             case "message":
-              setMessages((previous) => [...previous, e.data]);
+              if (visible()) {
+                setMessages((previous) => [...previous, e.data]);
+              }
               if (spoken && settings.voice.speakReplies) {
                 speak(e.data.content);
               }
               break;
             case "error":
-              setErrors((previous) => [...previous, { at: new Date().toISOString(), text: e.data.message }]);
+              if (visible()) {
+                setErrors((previous) => [...previous, { at: new Date().toISOString(), text: e.data.message }]);
+              }
               break;
             case "done":
               break;
@@ -145,7 +158,7 @@ export function ChatView() {
         controller.signal,
       );
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === "AbortError")) {
+      if (!(e instanceof DOMException && e.name === "AbortError") && visible()) {
         setErrors((previous) => [...previous, { at: new Date().toISOString(), text: errorMessage(e) }]);
       }
     } finally {

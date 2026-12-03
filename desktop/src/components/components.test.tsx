@@ -2,9 +2,14 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Briefing, PendingAction, Task } from "../lib/types";
+import { Shell } from "../App";
+import { DEFAULT_SETTINGS } from "../lib/platform";
+import type { Briefing, ChatEvent, Conversation, Memory, PendingAction, Task } from "../lib/types";
 import { ActionCard } from "./ActionCard";
 import { BriefingCard } from "./BriefingCard";
+import { ChatView } from "./ChatView";
+import { MemoryView } from "./MemoryView";
+import { SettingsView } from "./SettingsView";
 import { TasksView } from "./TasksView";
 
 // Seul ce que les composants utilisent est simulé : l'API et le contexte de useHwei.
@@ -17,10 +22,37 @@ const api = {
   completeTask: vi.fn(),
   reopenTask: vi.fn(),
   deleteTask: vi.fn(),
+  memories: vi.fn(),
+  updateMemory: vi.fn(),
+  deleteMemory: vi.fn(),
+  listConversations: vi.fn(),
+  messages: vi.fn(),
+  openActions: vi.fn(),
+  deleteConversation: vi.fn(),
+  chat: vi.fn(),
+  googleStatus: vi.fn(),
+  usage: vi.fn(),
+};
+
+const hwei = {
+  api,
+  reminder: null,
+  status: "online",
+  settings: DEFAULT_SETTINGS,
+  voiceCommand: null as { id: number; text: string } | null,
+  voiceState: "idle",
+  voiceNotice: null,
+  dismissReminder: vi.fn(),
+  onAction: vi.fn(() => () => {}),
+  consumeVoiceCommand: vi.fn(),
+  speak: vi.fn(),
+  updateSettings: vi.fn(),
+  updateToken: vi.fn(),
+  retry: vi.fn(),
 };
 
 vi.mock("../hooks/useHwei", () => ({
-  useHwei: () => ({ api, reminder: null }),
+  useHwei: () => hwei,
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -194,5 +226,205 @@ describe("BriefingCard", () => {
     await render(<BriefingCard />);
 
     expect(container.textContent).toBe("Impossible de joindre le serveur Hwei");
+  });
+});
+
+/** Saisie comme au clavier : React n'écoute que l'événement « input » posé après la nouvelle valeur. */
+async function typeIn(element: Element | null | undefined, value: string) {
+  expect(element, "champ introuvable").toBeTruthy();
+  const proto = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(element, value);
+    element!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+const MEMORY: Memory = {
+  id: "s1",
+  content: "Je suis en BTS SIO",
+  category: "ETUDES",
+  createdAt: "2026-11-30T09:00:00Z",
+  updatedAt: "2026-11-30T09:00:00Z",
+};
+
+describe("MemoryView", () => {
+  it("corrige un souvenir avec le texte saisi, sans les espaces autour, puis recharge la liste", async () => {
+    api.memories.mockResolvedValue([MEMORY]);
+    api.updateMemory.mockResolvedValue(MEMORY);
+    await render(<MemoryView />);
+
+    expect(container.textContent).toContain("Je suis en BTS SIO");
+
+    await click(button("Modifier"));
+    await typeIn(container.querySelector('[aria-label="Souvenir"]'), "  Je suis en BTS SIO option SLAM  ");
+    await click(button("Enregistrer"));
+
+    expect(api.updateMemory).toHaveBeenCalledWith("s1", "Je suis en BTS SIO option SLAM", "ETUDES");
+    expect(api.memories).toHaveBeenCalledTimes(2);
+  });
+
+  it("n'oublie un souvenir qu'après la confirmation de l'utilisateur", async () => {
+    api.memories.mockResolvedValue([MEMORY]);
+    api.deleteMemory.mockResolvedValue(undefined);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await render(<MemoryView />);
+
+    await click(container.querySelector('[aria-label="Oublier : Je suis en BTS SIO"]'));
+    expect(confirm).toHaveBeenCalledWith("Oublier « Je suis en BTS SIO » ?");
+    expect(api.deleteMemory).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    await click(container.querySelector('[aria-label="Oublier : Je suis en BTS SIO"]'));
+    expect(api.deleteMemory).toHaveBeenCalledWith("s1");
+  });
+});
+
+const CONVERSATIONS: Conversation[] = [
+  { id: "c1", title: "Révisions", createdAt: "2026-11-30T09:00:00Z", updatedAt: "2026-11-30T09:00:00Z" },
+  { id: "c2", title: "Stage", createdAt: "2026-11-30T08:00:00Z", updatedAt: "2026-11-30T08:00:00Z" },
+];
+
+/** Réponse datée juste après la question, que la discussion date de l'heure réelle de l'envoi. */
+function reply(content: string): ChatEvent {
+  const createdAt = new Date(Date.now() + 1000).toISOString();
+  return { type: "message", data: { id: `r-${content}`, role: "ASSISTANT", content, agent: "chef", createdAt } };
+}
+
+describe("ChatView", () => {
+  beforeEach(() => {
+    // jsdom ne sait pas faire défiler la discussion.
+    Element.prototype.scrollIntoView = vi.fn();
+    api.listConversations.mockResolvedValue(CONVERSATIONS);
+    api.openActions.mockResolvedValue([]);
+    api.briefing.mockResolvedValue(BRIEFING);
+    api.messages.mockImplementation(async (id: string) =>
+      id === "c2" ? [{ id: "m-c2", role: "USER", content: "Message du stage", agent: null, createdAt: "2026-11-30T08:00:00Z" }] : [],
+    );
+  });
+
+  async function sendIn(conversation: number, text: string) {
+    await click(container.querySelectorAll(".conversation")[conversation]);
+    await typeIn(container.querySelector('[aria-label="Message pour Hwei"]'), text);
+    await click(button("Envoyer"));
+  }
+
+  it("affiche la réponse dans la discussion où la question a été posée", async () => {
+    api.chat.mockImplementation(async (_id: string | null, _text: string, onEvent: (e: ChatEvent) => void) => {
+      onEvent(reply("Le 12 juin."));
+    });
+    await render(<ChatView />);
+
+    await sendIn(0, "Quand est l'épreuve ?");
+
+    expect(api.chat).toHaveBeenCalledWith("c1", "Quand est l'épreuve ?", expect.any(Function), expect.any(AbortSignal));
+    expect([...container.querySelectorAll(".bubble")].map((b) => b.textContent)).toEqual([
+      "Quand est l'épreuve ?",
+      "Le 12 juin.",
+    ]);
+  });
+
+  it("la suite d'une réponse en cours ne s'affiche pas dans la discussion ouverte entre-temps", async () => {
+    let emit: (e: ChatEvent) => void = () => {};
+    let finish: () => void = () => {};
+    api.chat.mockImplementation((_id: string | null, _text: string, onEvent: (e: ChatEvent) => void) => {
+      emit = onEvent;
+      return new Promise<void>((resolve) => (finish = resolve));
+    });
+    await render(<ChatView />);
+    await sendIn(0, "Quand est l'épreuve ?");
+
+    await click(container.querySelectorAll(".conversation")[1]);
+    await act(async () => emit(reply("Le 12 juin.")));
+    await act(async () => emit({ type: "error", data: { message: "Erreur de la discussion Révisions" } }));
+    await act(async () => finish());
+
+    expect(container.querySelector("li.active")?.textContent).toContain("Stage");
+    expect(container.textContent).toContain("Message du stage");
+    expect(container.textContent).not.toContain("Le 12 juin.");
+    expect(container.textContent).not.toContain("Erreur de la discussion Révisions");
+  });
+
+  it("ne supprime une discussion qu'après la confirmation de l'utilisateur", async () => {
+    api.deleteConversation.mockResolvedValue(undefined);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await render(<ChatView />);
+
+    await click(container.querySelector('[aria-label="Supprimer Stage"]'));
+    expect(confirm).toHaveBeenCalledWith("Supprimer la conversation « Stage » ?");
+    expect(api.deleteConversation).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    await click(container.querySelector('[aria-label="Supprimer Stage"]'));
+    expect(api.deleteConversation).toHaveBeenCalledWith("c2");
+  });
+});
+
+describe("SettingsView", () => {
+  beforeEach(() => {
+    api.googleStatus.mockResolvedValue({ configured: true, connected: true, email: "etudiant@exemple.fr", connectedAt: null });
+    api.usage.mockResolvedValue({ costUsd: 1.5, budgetUsd: 10, requests: 3 });
+    hwei.updateSettings.mockReset().mockResolvedValue(undefined);
+    hwei.updateToken.mockReset().mockResolvedValue(undefined);
+    hwei.retry.mockReset();
+  });
+
+  it("affiche le compte Google connecté et le coût du mois", async () => {
+    await render(<SettingsView />);
+
+    expect(container.textContent).toContain("Connecté : etudiant@exemple.fr");
+    expect(container.textContent).toContain("1.50 $ sur 10.00 $ · 3 appels au modèle");
+  });
+
+  it("n'enregistre le jeton que s'il a été saisi, puis vide le champ", async () => {
+    await render(<SettingsView />);
+
+    await click(button("Enregistrer"));
+    expect(hwei.updateSettings).toHaveBeenCalledWith(DEFAULT_SETTINGS);
+    expect(hwei.updateToken).not.toHaveBeenCalled();
+
+    const token = container.querySelector<HTMLInputElement>('input[type="password"]');
+    await typeIn(token, "jeton-factice-0123456789abcdef0123456789");
+    await click(button("Enregistrer"));
+
+    expect(hwei.updateToken).toHaveBeenCalledWith("jeton-factice-0123456789abcdef0123456789");
+    expect(token?.value).toBe("");
+    expect(hwei.retry).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuse des profils qui ne sont pas une liste JSON, sans rien enregistrer", async () => {
+    await render(<SettingsView />);
+
+    await typeIn(container.querySelector('[aria-label="Profils de travail (JSON)"]'), '{"name": "mode dev"}');
+    await click(button("Enregistrer les réglages"));
+
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("Profils : Les profils doivent être une liste JSON");
+    expect(hwei.updateSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe("Shell", () => {
+  afterEach(() => {
+    hwei.voiceCommand = null;
+  });
+
+  it("une commande dictée depuis un autre onglet rouvre la discussion et y est envoyée", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    api.listConversations.mockResolvedValue([]);
+    api.briefing.mockResolvedValue(BRIEFING);
+    api.tasks.mockResolvedValue([]);
+    api.chat.mockResolvedValue(undefined);
+    hwei.consumeVoiceCommand.mockImplementation(() => {
+      hwei.voiceCommand = null;
+    });
+    await render(<Shell />);
+    await click(button("Tâches"));
+    expect(container.querySelector('[aria-label="Message pour Hwei"]')).toBeNull();
+
+    hwei.voiceCommand = { id: 1, text: "Ajoute une tâche pour demain" };
+    await render(<Shell />);
+
+    expect(container.querySelector('[aria-label="Message pour Hwei"]')).not.toBeNull();
+    expect(api.chat).toHaveBeenCalledTimes(1);
+    expect(api.chat).toHaveBeenCalledWith(null, "Ajoute une tâche pour demain", expect.any(Function), expect.any(AbortSignal));
   });
 });
