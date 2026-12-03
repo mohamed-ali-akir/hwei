@@ -30,9 +30,12 @@ class PcController {
     record Entry(@NotBlank @Pattern(regexp = NAME) String name, @Size(max = 200) String description) {
     }
 
-    /** Les chemins ne sont jamais envoyés : seuls les noms et descriptions quittent le PC. */
-    record CatalogRequest(@NotNull @Size(max = 100) List<@Valid Entry> projects,
-                          @NotNull @Size(max = 50) List<@Valid Entry> profiles) {
+    /**
+     * Les chemins ne sont jamais envoyés : seuls les noms et descriptions quittent le PC.
+     * Un élément nul est refusé (400) : il ferait sinon planter la copie du catalogue (500).
+     */
+    record CatalogRequest(@NotNull @Size(max = 100) List<@NotNull @Valid Entry> projects,
+                          @NotNull @Size(max = 50) List<@NotNull @Valid Entry> profiles) {
     }
 
     @PutMapping("/catalog")
