@@ -250,6 +250,21 @@ class ChefAssistantIntegrationTest {
     }
 
     @Test
+    void unContenuExterneLuPendantUneReponseQuiEchoueMarqueQuandMemeLaConversation() {
+        anthropic
+                .replyToolUse("toolu_chef", "ask_echo", Map.of("instruction", "Lis le contenu"))
+                .replyToolUse("toolu_spec", "read_outside", Map.of())
+                .replyRefusal();
+        List<SseEvent> first = api.postSse("/api/v1/chat", Map.of("message", "Lis le contenu"));
+        String conversationId = first.getFirst().data().get("id").asString();
+
+        assertThat(first).extracting(SseEvent::name).contains("error");
+        assertThat(jdbc.queryForObject("select external_content_read from conversation where id = ?::uuid",
+                Boolean.class, conversationId)).isTrue();
+        jdbc.update("delete from conversation where id = ?::uuid", conversationId);
+    }
+
+    @Test
     void uneDemandeExpireeArreteLesAgentsAvantLAppelSuivantAuModele() {
         var expired = new java.util.concurrent.atomic.AtomicBoolean(false);
         var listener = new dev.hwei.assistant.ProgressListener() {

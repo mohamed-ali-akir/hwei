@@ -87,14 +87,28 @@ class ChatService implements DisposableBean {
             stream.send("message", saved);
         } catch (UserFacingException e) {
             log.info("Réponse impossible : {}", e.getMessage());
+            keepExternalContentMark(conversationId, stream);
             stream.send("error", Map.of("message", e.getMessage()));
         } catch (RuntimeException e) {
             log.error("Erreur pendant la réponse dans la conversation {}", conversationId, e);
+            keepExternalContentMark(conversationId, stream);
             stream.send("error", Map.of("message", "Une erreur inattendue est survenue. Réessaie dans un instant."));
         } finally {
             busyConversations.remove(conversationId);
             stream.send("done", Map.of());
             stream.complete();
+        }
+    }
+
+    /** Sans réponse enregistrée, la lecture d'un contenu externe est notée quand même sur la conversation. */
+    private void keepExternalContentMark(UUID conversationId, EventStream stream) {
+        if (!stream.externalContentRead()) {
+            return;
+        }
+        try {
+            conversations.markExternalContentRead(conversationId);
+        } catch (RuntimeException e) {
+            log.warn("Impossible de marquer la conversation {} comme ayant lu un contenu externe", conversationId, e);
         }
     }
 
@@ -110,6 +124,7 @@ class ChatService implements DisposableBean {
         private final AtomicBoolean open = new AtomicBoolean(true);
         /** Le délai du flux est le budget de la demande : une fois dépassé, les agents s'arrêtent. */
         private final AtomicBoolean expired = new AtomicBoolean(false);
+        private final AtomicBoolean externalContentRead = new AtomicBoolean(false);
 
         EventStream(SseEmitter emitter) {
             this.emitter = emitter;
@@ -134,6 +149,15 @@ class ChatService implements DisposableBean {
         @Override
         public void onActionProposed(PendingActionView action) {
             send("action", action);
+        }
+
+        @Override
+        public void onExternalContentRead() {
+            externalContentRead.set(true);
+        }
+
+        boolean externalContentRead() {
+            return externalContentRead.get();
         }
 
         synchronized void send(String name, Object data) {
