@@ -32,8 +32,4 @@ enum Keychain {
         query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
     }
-
-    static func delete() {
-        SecItemDelete(baseQuery as CFDictionary)
-    }
 }
