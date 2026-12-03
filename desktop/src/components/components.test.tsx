@@ -192,6 +192,19 @@ describe("TasksView", () => {
     expect(api.completeTask).toHaveBeenCalledWith("t1");
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("Serveur injoignable");
   });
+
+  it("garde la tâche saisie quand elle ne peut pas être ajoutée", async () => {
+    api.tasks.mockResolvedValue([]);
+    api.createTask.mockRejectedValue(new Error("Serveur injoignable"));
+    await render(<TasksView />);
+    const title = container.querySelector('[aria-label="Intitulé de la tâche"]') as HTMLInputElement;
+
+    await typeIn(title, "Réviser le partiel");
+    await click(button("Ajouter"));
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Serveur injoignable");
+    expect(title.value).toBe("Réviser le partiel");
+  });
 });
 
 const BRIEFING: Briefing = {
