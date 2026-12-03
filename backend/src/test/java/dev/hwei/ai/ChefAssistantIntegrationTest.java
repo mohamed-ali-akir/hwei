@@ -360,6 +360,17 @@ class ChefAssistantIntegrationTest {
     }
 
     @Test
+    void unNomDeModeleTresLongNEmpechePasDEnregistrerLAppel() {
+        // Nom réaliste d'un modèle Ollama tiré de Hugging Face, préfixé « ollama/ » : 82 caractères.
+        String model = "ollama/hf.co/bartowski/Mistral-Small-3.2-24B-Instruct-2506-abliterated-GGUF:Q4_K_M";
+
+        usage.recordFree(null, "chef>agenda", model, new TokenCounts(10, 5, 0, 0));
+
+        assertThat(jdbc.queryForObject("select model from llm_usage", String.class)).isEqualTo(model.substring(0, 64));
+        assertThat(usage.currentMonth().requests()).isEqualTo(1);
+    }
+
+    @Test
     void leBudgetMensuelAtteintBloqueLesAppels() {
         // 250 000 tokens de sortie à 20 $/M = 5 $, au-delà du budget de test de 1 $.
         usage.record(null, "test", "claude-opus-5-5", new TokenCounts(0, 250_000, 0, 0));
