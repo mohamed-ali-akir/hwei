@@ -107,8 +107,11 @@ public class ConversationService {
     @Transactional(readOnly = true)
     public List<MessageView> messages(UUID conversationId, int limit) {
         require(conversationId);
-        return messages.findByConversationIdOrderByCreatedAtAsc(conversationId, PageRequest.of(0, clampMessages(limit)))
-                .stream().map(MessageView::of).toList();
+        // Les plus récents d'abord pour que la limite coupe le début de la conversation, pas la fin.
+        List<ChatMessage> latest = new ArrayList<>(messages.findByConversationIdOrderByCreatedAtDesc(
+                conversationId, PageRequest.of(0, clampMessages(limit))));
+        Collections.reverse(latest);
+        return latest.stream().map(MessageView::of).toList();
     }
 
     @Transactional

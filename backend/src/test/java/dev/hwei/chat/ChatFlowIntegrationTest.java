@@ -51,6 +51,22 @@ class ChatFlowIntegrationTest {
     }
 
     @Test
+    void uneLongueConversationMontreSesDerniersMessagesDansLOrdre() {
+        String id = api.postSse("/api/v1/chat", Map.of("message", "Premier message"))
+                .getFirst().data().get("id").asString();
+        api.postSse("/api/v1/chat", Map.of("conversationId", id, "message", "Deuxième"));
+        api.postSse("/api/v1/chat", Map.of("conversationId", id, "message", "Troisième"));
+
+        var latest = api.json(api.get("/api/v1/conversations/" + id + "/messages?limit=3"));
+
+        // 6 messages en tout : la limite garde les plus récents (pas les plus anciens), du plus ancien au plus récent.
+        assertThat(latest).hasSize(3);
+        assertThat(latest.get(1).get("content").asString()).isEqualTo("Troisième");
+        assertThat(latest.get(0).get("role").asString()).isEqualTo("ASSISTANT");
+        assertThat(latest.get(2).get("role").asString()).isEqualTo("ASSISTANT");
+    }
+
+    @Test
     void unMessageVideEstRefuseAvecUnProblemDetail() {
         var response = api.post("/api/v1/chat", Map.of("message", "   "));
 
