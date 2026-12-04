@@ -1,4 +1,5 @@
 import Foundation
+import HweiCore
 
 /// Réglages non secrets (le jeton est dans le trousseau).
 enum AppSettings {
@@ -19,11 +20,8 @@ enum AppSettings {
         set { UserDefaults.standard.set(newValue, forKey: speakKey) }
     }
 
-    /// Valide une adresse saisie : http(s) avec un hôte, sans identifiants intégrés.
+    /// Valide une adresse saisie : http(s) avec un hôte, sans identifiants intégrés (règle testée dans HweiCore).
     static func parseServer(_ text: String) -> URL? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
-              scheme == "https" || scheme == "http", url.host != nil, url.user == nil else { return nil }
-        return url
+        ServerAddress.parse(text)
     }
 }

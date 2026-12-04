@@ -57,7 +57,7 @@ final class AppModel {
 
     func saveSettings(server: String, token: String) async -> String? {
         guard let url = AppSettings.parseServer(server) else {
-            return "Adresse invalide : elle doit commencer par https:// (ex. https://mon-pc.tailnet.ts.net)."
+            return ServerAddress.invalidMessage
         }
         AppSettings.serverURL = url
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)

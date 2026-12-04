@@ -218,3 +218,22 @@ final class StreamTargetTests: XCTestCase {
         XCTAssertFalse(target.isVisible(current: stage))
     }
 }
+
+final class ServerAddressTests: XCTestCase {
+
+    func testAccepteHttpsEtHttpAvecUnHote() {
+        XCTAssertEqual(ServerAddress.parse("  https://mon-pc.tailnet.ts.net \n")?.absoluteString, "https://mon-pc.tailnet.ts.net")
+        XCTAssertNotNil(ServerAddress.parse("http://192.168.1.20:8080"), "http est accepté sur le réseau local (H19)")
+    }
+
+    func testRefuseLesAutresSchemasEtLesIdentifiants() {
+        XCTAssertNil(ServerAddress.parse("ftp://mon-pc"))
+        XCTAssertNil(ServerAddress.parse("mon-pc.tailnet.ts.net"))
+        XCTAssertNil(ServerAddress.parse("https://ali:secret@mon-pc.tailnet.ts.net"))
+    }
+
+    func testLeMessageDErreurCiteLesDeuxSchemasAcceptes() {
+        XCTAssertTrue(ServerAddress.invalidMessage.contains("https://"))
+        XCTAssertTrue(ServerAddress.invalidMessage.contains("http://"), "http est accepté : le message doit le dire")
+    }
+}
