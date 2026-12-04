@@ -207,7 +207,7 @@ public class GoogleAuthService {
                         "Google n'est pas connecté. Connecte ton compte dans les réglages de Hwei."));
         var form = new LinkedMultiValueMap<String, String>();
         form.add("grant_type", "refresh_token");
-        form.add("refresh_token", cipher.decrypt(account.getRefreshToken(), REFRESH_TOKEN_CONTEXT));
+        form.add("refresh_token", readRefreshToken(account));
         form.add("client_id", config.clientId());
         form.add("client_secret", config.clientSecret());
         try {
@@ -215,6 +215,21 @@ public class GoogleAuthService {
         } catch (GoogleRevokedException e) {
             accounts.delete(account);
             throw new GoogleNotConnectedException("L'accès Google a été révoqué. Reconnecte ton compte dans Hwei.");
+        }
+    }
+
+    /**
+     * Jeton de rafraîchissement en clair. Illisible (clé HWEI_ENCRYPTION_KEY changée, valeur abîmée) : seule une
+     * reconnexion le remplace (ADR 0009). L'erreur devient alors « Google non connecté », que les spécialistes
+     * expliquent au modèle et que l'API rend en 503, au lieu d'une erreur interne sans consigne.
+     */
+    private String readRefreshToken(GoogleAccount account) {
+        try {
+            return cipher.decrypt(account.getRefreshToken(), REFRESH_TOKEN_CONTEXT);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            // Le message ne contient jamais le jeton : seulement la cause.
+            throw new GoogleNotConnectedException("Le jeton Google enregistré est illisible (" + e.getMessage()
+                    + "). Reconnecte ton compte Google dans les réglages de Hwei.");
         }
     }
 
