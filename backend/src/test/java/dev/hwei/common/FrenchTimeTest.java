@@ -37,6 +37,9 @@ class FrenchTimeTest {
             "ce soir vers 8h|2026-10-19T20:00",
             "en fin d'après-midi|2026-10-19T17:00",
             "en fin d'après-midi, genre vers 17h|2026-10-19T17:00",
+            "dans la soirée|2026-10-19T19:00",
+            "dans la matinée|2026-10-20T10:00",
+            "demain dans la matinée|2026-10-20T10:00",
             "cet après-midi à 4 h|2026-10-19T16:00",
             // jours de la semaine et dates
             "vendredi|2026-10-23T09:00",
@@ -65,6 +68,21 @@ class FrenchTimeTest {
     })
     void lesMomentsFlousOuImpossiblesSontRefuses(String text) {
         assertThat(FrenchTime.parse(text, NOW)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "« {0} » dit le {1} → {2}")
+    @CsvSource(delimiter = '|', value = {
+            // Fin de mois : le prochain mois qui a ce jour, jamais un autre jour (avant : 28 février).
+            "le 30|2027-01-31|2027-03-30",
+            "le 29|2027-01-31|2027-03-29",
+            "le 31|2026-04-15|2026-05-31",
+            "le 30|2027-02-10|2027-03-30",
+            "le 5|2026-12-20|2027-01-05",
+    })
+    void unJourSansMoisVaAuProchainMoisQuiLeContient(String text, String today, String expected) {
+        ZonedDateTime now = java.time.LocalDate.parse(today).atTime(8, 0).atZone(ZoneId.of("Europe/Paris"));
+        assertThat(FrenchTime.parse(text, now)).hasValueSatisfying(at ->
+                assertThat(at.toLocalDate().toString()).isEqualTo(expected));
     }
 
     @ParameterizedTest

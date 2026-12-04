@@ -103,12 +103,25 @@ public final class ToolInput {
         });
     }
 
+    /**
+     * Date ISO 8601 ; une date-heure est aussi acceptée et donne son jour (les petits modèles envoient souvent
+     * « 2026-10-21T00:00 » pour un événement sur la journée entière). Avant, elle était refusée
+     * et le repli prévu par l'agenda ne pouvait jamais servir (ré-audit, 04/12/2026).
+     */
     public Optional<LocalDate> optionalDate(String name) {
-        return optionalString(name, 20).map(text -> {
+        return optionalString(name, 40).map(text -> {
             try {
                 return LocalDate.parse(text);
             } catch (DateTimeParseException e) {
-                throw new ToolException("« " + name + " » doit être une date ISO 8601 (ex. 2026-10-21)");
+                try {
+                    return OffsetDateTime.parse(text).toLocalDate();
+                } catch (DateTimeParseException e2) {
+                    try {
+                        return LocalDateTime.parse(text).toLocalDate();
+                    } catch (DateTimeParseException e3) {
+                        throw new ToolException("« " + name + " » doit être une date ISO 8601 (ex. 2026-10-21)");
+                    }
+                }
             }
         });
     }

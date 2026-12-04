@@ -28,7 +28,7 @@ Appli PC (Tauri 2 : Rust + React)  ──HTTP + SSE──►  Backend (Spring Bo
   raccourcis, voix (Whisper local),                agent chef → spécialistes           (Flyway)
   liste blanche des actions PC          ┌───────►  tâches, mémoire, actions à confirmer
                                         │              │
-Appli iPhone (SwiftUI) ──HTTPS Tailscale┘              ├──► API Claude (SDK Java officiel)
+Appli iPhone (SwiftUI) ──HTTPS Tailscale┘              ├──► Ollama local (défaut) ou API Claude
   dictée, Siri, bouton Action                          └──► Google Agenda / Gmail (OAuth 2.0 + PKCE)
 ```
 

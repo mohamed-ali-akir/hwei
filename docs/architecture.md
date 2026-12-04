@@ -15,7 +15,7 @@
 ┌──────────────────── Backend Spring Boot ─▼───────────┐
 │ chat ─► RoutingAssistant : règles rapides (sans IA)  │
 │           └─► ChefAssistant (Ollama ou Claude)       │
-│           │ AgentRunner (boucle d'outils, SDK Claude)│
+│           │ AgentRunner : Ollama local ou SDK Claude │
 │           ├─ mémoire : remember / recall / forget    │
 │           ├─ ask_taches ─► spécialiste Tâches        │
 │           ├─ ask_agenda ─► spécialiste Agenda ──┐    │

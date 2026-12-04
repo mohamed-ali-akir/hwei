@@ -61,6 +61,7 @@ public class UsageService {
         metrics.counter("hwei.ai.tokens", "agent", agent, "type", "input").increment(tokens.input());
         metrics.counter("hwei.ai.tokens", "agent", agent, "type", "output").increment(tokens.output());
         metrics.counter("hwei.ai.tokens", "agent", agent, "type", "cache_read").increment(tokens.cacheRead());
+        metrics.counter("hwei.ai.tokens", "agent", agent, "type", "cache_write").increment(tokens.cacheWrite());
         metrics.counter("hwei.ai.cost.usd", "agent", agent).increment(cost.doubleValue());
         return cost;
     }

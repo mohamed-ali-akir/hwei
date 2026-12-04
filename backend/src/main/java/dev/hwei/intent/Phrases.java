@@ -17,10 +17,11 @@ final class Phrases {
         return noAccents.replaceAll("\\s+", " ").strip();
     }
 
-    /** Supprime « Hwei, », « Hey Hwei » et la ponctuation finale. */
+    /** Supprime « Hwei, », « Hey Hwei », « Hé-Hwei » et la ponctuation finale. */
     static String clean(String text) {
         return text.strip()
-                .replaceFirst("(?iu)^(?:hey|h[ée]|ok|dis)?\\s*hwei\\s*[,:!.-]?\\s*", "")
+                // Le tiret de « Hé-Hwei » est aussi accepté : c'est ainsi que l'écrit la reconnaissance vocale (wake.rs).
+                .replaceFirst("(?iu)^(?:(?:hey|h[ée]|ok|dis)[\\s-]*)?hwei\\s*[,:!.-]?\\s*", "")
                 // Formules de politesse ramenées à l'impératif : « Tu peux me rappeler de… » → « rappelle-moi de… ».
                 .replaceFirst("(?iu)^(?:est-ce que )?(?:tu peux|tu pourrais|peux-tu|pourrais-tu|tu veux bien|tu voudrais bien)"
                         + "\\s+me rappeler\\b", "rappelle-moi")

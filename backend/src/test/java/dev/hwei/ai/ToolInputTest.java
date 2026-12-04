@@ -56,4 +56,14 @@ class ToolInputTest {
         assertThatThrownBy(() -> new ToolInput(Map.of("l", List.of(1))).optionalStringList("l", 5, 10))
                 .isInstanceOf(ToolException.class);
     }
+
+    @Test
+    void uneDateHeureDonneSonJourPourUneDateSeule() {
+        assertThat(new ToolInput(Map.of("d", "2026-10-21")).optionalDate("d")).contains(java.time.LocalDate.of(2026, 10, 21));
+        assertThat(new ToolInput(Map.of("d", "2026-10-21T00:00")).optionalDate("d")).contains(java.time.LocalDate.of(2026, 10, 21));
+        assertThat(new ToolInput(Map.of("d", "2026-10-21T00:00:00+02:00")).optionalDate("d"))
+                .contains(java.time.LocalDate.of(2026, 10, 21));
+        assertThatThrownBy(() -> new ToolInput(Map.of("d", "demain")).optionalDate("d"))
+                .isInstanceOf(ToolException.class).hasMessageContaining("date ISO 8601");
+    }
 }

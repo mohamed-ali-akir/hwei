@@ -218,6 +218,23 @@ class GoogleIntegrationTest {
     }
 
     @Test
+    void unJetonIllisibleDemandeDeReconnecterGoogleAuLieuDUneErreurInterne() {
+        // Chiffré avec une clé que le backend n'a plus (HWEI_ENCRYPTION_KEY changée), puis valeur abîmée.
+        jdbc.update("insert into google_account (id, email, refresh_token, scopes, connected_at) values (1, ?, ?, ?, now())",
+                "etudiant@gmail.com", "v2:ancienne-cle:AAAAAAAAAAAAAAAAAAAAAAAAAAAA", "openid email");
+
+        assertThatThrownBy(() -> tool("agenda", "list_events").call(new ToolInput(Map.of()), context))
+                .isInstanceOf(ToolException.class).hasMessageContaining("Reconnecte ton compte Google");
+        assertThatThrownBy(() -> tool("mails", "search_mails").call(new ToolInput(Map.of()), context))
+                .isInstanceOf(ToolException.class).hasMessageContaining("Reconnecte ton compte Google");
+
+        jdbc.update("update google_account set refresh_token = 'pas-un-secret'");
+        assertThatThrownBy(() -> tool("agenda", "list_events").call(new ToolInput(Map.of()), context))
+                .isInstanceOf(ToolException.class).hasMessageContaining("Reconnecte ton compte Google");
+        assertThat(google.requests()).as("rien n'est envoyé à Google").isEmpty();
+    }
+
+    @Test
     void sansConnexionLAgentExpliqueQuIlFautConnecterGoogle() {
         assertThatThrownBy(() -> tool("agenda", "list_events").call(new ToolInput(Map.of()), context))
                 .isInstanceOf(ToolException.class).hasMessageContaining("pas connecté");

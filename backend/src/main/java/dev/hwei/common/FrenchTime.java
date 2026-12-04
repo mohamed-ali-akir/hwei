@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.Month;
+import java.time.YearMonth;
 import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Locale;
@@ -89,7 +90,11 @@ public final class FrenchTime {
             return Optional.empty();
         }
         if (t.startsWith("dans ")) {
-            return parseDelay(t).map(d -> now.plus(d).withNano(0));
+            Optional<Duration> delay = parseDelay(t);
+            if (delay.isPresent()) {
+                return delay.map(d -> now.plus(d).withNano(0));
+            }
+            // Pas un délai : « dans la matinée », « dans la soirée » sont des moments de la journée (ré-audit, 04/12/2026).
         }
         Matcher m = MOMENT.matcher(t);
         if (!m.matches()) {
@@ -120,13 +125,27 @@ public final class FrenchTime {
             }
         } else if (m.group("dnum") != null) {
             int dayOfMonth = Integer.parseInt(m.group("dnum"));
-            Month month = m.group("month") == null ? date.getMonth() : MONTHS.get(m.group("month"));
-            try {
-                LocalDate candidate = LocalDate.of(date.getYear(), month, dayOfMonth);
-                date = candidate.isBefore(date) ? (m.group("month") == null ? candidate.plusMonths(1) : candidate.plusYears(1))
-                        : candidate;
-            } catch (java.time.DateTimeException e) {
-                return Optional.empty(); // « le 31 février »
+            if (m.group("month") == null) {
+                // « le 30 » : le prochain mois qui a un 30, à partir du mois en cours. Avant, plusMonths(1) ramenait
+                // « le 30 », dit un 31 janvier, au 28 février (ré-audit, 04/12/2026).
+                YearMonth month = YearMonth.from(date);
+                if (!month.isValidDay(dayOfMonth) || month.atDay(dayOfMonth).isBefore(date)) {
+                    month = month.plusMonths(1);
+                }
+                for (int i = 0; i < 12 && !month.isValidDay(dayOfMonth); i++) {
+                    month = month.plusMonths(1);
+                }
+                if (!month.isValidDay(dayOfMonth)) {
+                    return Optional.empty(); // « le 32 »
+                }
+                date = month.atDay(dayOfMonth);
+            } else {
+                try {
+                    LocalDate candidate = LocalDate.of(date.getYear(), MONTHS.get(m.group("month")), dayOfMonth);
+                    date = candidate.isBefore(date) ? candidate.plusYears(1) : candidate;
+                } catch (java.time.DateTimeException e) {
+                    return Optional.empty(); // « le 31 février »
+                }
             }
         } else if (m.group("iso") != null) {
             try {

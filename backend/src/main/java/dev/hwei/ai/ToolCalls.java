@@ -44,8 +44,13 @@ final class ToolCalls {
         if (output == null) {
             return "";
         }
-        return output.length() <= MAX_RESULT_CHARS
-                ? output
-                : output.substring(0, MAX_RESULT_CHARS) + "\n[… résultat tronqué]";
+        if (output.length() <= MAX_RESULT_CHARS) {
+            return output;
+        }
+        String cut = output.substring(0, MAX_RESULT_CHARS);
+        // Coupé au milieu d'un contenu externe : la balise fermante est rajoutée, sinon la fin du résultat
+        // (et tout ce qui le suit) ne serait plus marquée comme non fiable (ré-audit, 04/12/2026).
+        boolean insideExternal = cut.lastIndexOf("<" + Untrusted.TAG) > cut.lastIndexOf("</" + Untrusted.TAG);
+        return cut + "\n[… résultat tronqué]" + (insideExternal ? "\n</" + Untrusted.TAG + ">" : "");
     }
 }
