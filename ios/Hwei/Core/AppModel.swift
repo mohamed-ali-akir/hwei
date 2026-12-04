@@ -157,8 +157,10 @@ final class AppModel {
         guard let client else { return HweiError.notConfigured.message }
         do {
             let updated = try await client.send(approve ? .approve(action.id) : .reject(action.id), as: PendingAction.self)
-            upsert(updated)
-            if updated.status == .executed || updated.status == .failed, let id = currentConversation {
+            // L'utilisateur a pu changer de conversation pendant l'attente : la carte ne s'affiche que chez elle.
+            actions = ActionList.upsert(updated, into: actions, current: currentConversation)
+            if updated.status == .executed || updated.status == .failed,
+               let id = currentConversation, updated.conversationId == id {
                 // Le backend a ajouté un compte rendu dans la conversation.
                 if let messages = try? await client.send(.messages(id), as: [Message].self) {
                     bubbles = messages.map(Self.bubble)

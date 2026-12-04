@@ -239,7 +239,12 @@ export function ChatView() {
                 <ActionCard
                   key={item.action.id}
                   action={item.action}
-                  onChange={(updated) => setActions((previous) => new Map(previous).set(updated.id, updated))}
+                  onChange={(updated) => {
+                    // L'utilisateur a pu changer de discussion pendant l'attente : la carte ne s'affiche que chez elle.
+                    if (updated.conversationId === currentRef.current) {
+                      setActions((previous) => new Map(previous).set(updated.id, updated));
+                    }
+                  }}
                 />
               );
             }

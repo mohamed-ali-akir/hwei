@@ -24,12 +24,20 @@ enum Keychain {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Remplace le jeton sur place : l'ancien n'est jamais supprimé avant que le nouveau soit écrit,
+    /// pour qu'un échec d'écriture ne laisse pas l'appli sans aucun jeton.
     @discardableResult
     static func save(token: String) -> Bool {
-        SecItemDelete(baseQuery as CFDictionary)
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(token.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let updated = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
+        if updated != errSecItemNotFound {
+            return updated == errSecSuccess
+        }
         var query = baseQuery
-        query[kSecValueData as String] = Data(token.utf8)
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        query.merge(attributes) { _, new in new }
         return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
     }
 }

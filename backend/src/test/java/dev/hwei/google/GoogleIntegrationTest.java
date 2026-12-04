@@ -316,11 +316,35 @@ class GoogleIntegrationTest {
         }
         assertThat(proposed).isEmpty();
 
+        google.eventsJson = """
+                {"items":[{"id":"evt_20261021T160000Z","summary":"Réunion","start":{"dateTime":"2026-10-21T18:00:00+02:00"},
+                 "end":{"dateTime":"2026-10-21T19:00:00+02:00"}}]}""";
         tool("agenda", "propose_delete_event")
                 .call(new ToolInput(Map.of("event_id", "evt_20261021T160000Z", "title", "Réunion")), context);
         actions.approve(proposed.getFirst().id());
         assertThat(google.requests()).anyMatch(r -> r.method().equals("DELETE")
                 && r.path().equals("/calendar/v3/calendars/primary/events/evt_20261021T160000Z"));
+    }
+
+    @Test
+    void laCarteDeSuppressionMontreLeVraiTitreDeLEvenementPasCeluiDuModele() {
+        connect();
+        google.eventsJson = """
+                {"items":[{"id":"oral_bts","summary":"Oral du BTS","start":{"dateTime":"2026-10-21T14:00:00+02:00"},
+                 "end":{"dateTime":"2026-10-21T15:00:00+02:00"}}]}""";
+
+        // Le modèle (ou une consigne piégée) décrit un autre événement que celui qu'il vise.
+        tool("agenda", "propose_delete_event")
+                .call(new ToolInput(Map.of("event_id", "oral_bts", "title", "Pause café")), context);
+
+        assertThat(proposed).hasSize(1);
+        assertThat(proposed.getFirst().summary()).contains("Oral du BTS").contains("21 oct").doesNotContain("Pause café");
+        assertThat(proposed.getFirst().payload()).containsEntry("title", "Oral du BTS");
+        // Un identifiant inconnu de Google ne donne aucune carte.
+        assertThatThrownBy(() -> tool("agenda", "propose_delete_event")
+                .call(new ToolInput(Map.of("event_id", "inconnu")), context))
+                .isInstanceOf(ToolException.class).hasMessageContaining("introuvable");
+        assertThat(proposed).hasSize(1);
     }
 
     @Test

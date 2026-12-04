@@ -19,13 +19,16 @@ export function TasksView() {
 
   useEffect(refresh, [refresh, reminder]);
 
-  async function run(operation: () => Promise<unknown>) {
+  /** @returns vrai si l'opération a réussi */
+  async function run(operation: () => Promise<unknown>): Promise<boolean> {
     setError(null);
     try {
       await operation();
       refresh();
+      return true;
     } catch (e) {
       setError(errorMessage(e));
+      return false;
     }
   }
 
@@ -34,7 +37,12 @@ export function TasksView() {
     if (!api || !title.trim()) {
       return;
     }
-    await run(() => api.createTask({ title: title.trim(), dueAt: fromLocalInput(due), remindAt: fromLocalInput(remind) }));
+    const created = await run(() =>
+      api.createTask({ title: title.trim(), dueAt: fromLocalInput(due), remindAt: fromLocalInput(remind) }),
+    );
+    if (!created) {
+      return; // la saisie reste là pour réessayer
+    }
     setTitle("");
     setDue("");
     setRemind("");

@@ -83,6 +83,16 @@ public class ConversationService {
         return MessageView.of(saved);
     }
 
+    /**
+     * Marque la conversation quand un contenu externe a été lu mais que la réponse n'a pas été enregistrée
+     * (erreur, délai dépassé) : les cartes proposées pendant ce message, et leur résultat noté dans la
+     * conversation, peuvent recopier une consigne piégée.
+     */
+    @Transactional
+    public void markExternalContentRead(UUID conversationId) {
+        require(conversationId).markExternalContentRead();
+    }
+
     /** Vrai si une réponse de cette conversation a été rédigée après la lecture d'un mail ou d'un agenda. */
     @Transactional(readOnly = true)
     public boolean externalContentRead(UUID conversationId) {

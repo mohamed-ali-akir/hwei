@@ -159,4 +159,20 @@ class MemoryIntegrationTest {
         assertThat(api.delete("/api/v1/memories/" + saved.id()).status()).isEqualTo(204);
         assertThat(memory.list(10)).isEmpty();
     }
+
+    @Test
+    void corrigerUnSouvenirEnDoublonDUnAutreRend409() {
+        var api = new TestApi(environment);
+        memory.remember("Il aime le thé", MemoryCategory.PREFERENCE);
+        var other = memory.remember("Il aime le café", MemoryCategory.PREFERENCE);
+
+        var response = api.put("/api/v1/memories/" + other.id(),
+                java.util.Map.of("content", "IL aime le  thé", "category", "PREFERENCE"));
+
+        assertThat(response.status()).isEqualTo(409);
+        assertThat(memory.get(other.id()).content()).isEqualTo("Il aime le café");
+        // Corriger un souvenir sans changer son texte reste possible (seule sa catégorie change).
+        assertThat(api.put("/api/v1/memories/" + other.id(),
+                java.util.Map.of("content", "Il aime le café", "category", "AUTRE")).status()).isEqualTo(200);
+    }
 }

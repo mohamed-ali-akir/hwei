@@ -60,11 +60,13 @@ public final class FrenchTime {
     private static final Pattern MOMENT = Pattern.compile("^"
             + "(?:(?<rel>aujourd'hui|demain|apres-demain)|(?<wd>lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)(?<next> prochain)?"
             + "|le (?<dnum>\\d{1,2})(?: (?<month>janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre))?"
-            + "|(?<iso>\\d{4}-\\d{2}-\\d{2}))?"
+            // Date ISO, suivie ou non de « T » et de l'heure (2026-10-21T18:00) : la forme que les consignes
+            // communes (Prompts.COMMON_RULES) demandent pour les dates des outils.
+            + "|(?<iso>\\d{4}-\\d{2}-\\d{2})(?:t(?=\\d))?)?"
             + "\\s*(?:(?<this>ce |cet |cette )?(?<part>en fin d'apres-midi|fin d'apres-midi|dans la matinee|dans la soiree"
             + "|apres-midi|matin|midi|soir|nuit))?"
             + "\\s*(?:(?:a|vers|pour|aux alentours de|autour de)\\s+)?"
-            + "(?:(?<h>\\d{1,2})\\s*(?:h|heures?|:)\\s*(?<m>\\d{2})?|(?<noon>midi|minuit))?$");
+            + "(?:(?<h>\\d{1,2})\\s*(?:h|heures?|:)\\s*(?<m>\\d{2})?(?::00)?|(?<noon>midi|minuit))?$");
 
     public static String normalize(String text) {
         String lower = text.toLowerCase(Locale.FRENCH).replace('’', '\'');

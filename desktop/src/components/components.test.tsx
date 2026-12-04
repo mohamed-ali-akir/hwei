@@ -192,6 +192,19 @@ describe("TasksView", () => {
     expect(api.completeTask).toHaveBeenCalledWith("t1");
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("Serveur injoignable");
   });
+
+  it("garde la tâche saisie quand elle ne peut pas être ajoutée", async () => {
+    api.tasks.mockResolvedValue([]);
+    api.createTask.mockRejectedValue(new Error("Serveur injoignable"));
+    await render(<TasksView />);
+    const title = container.querySelector('[aria-label="Intitulé de la tâche"]') as HTMLInputElement;
+
+    await typeIn(title, "Réviser le partiel");
+    await click(button("Ajouter"));
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Serveur injoignable");
+    expect(title.value).toBe("Réviser le partiel");
+  });
 });
 
 const BRIEFING: Briefing = {
@@ -342,6 +355,22 @@ describe("ChatView", () => {
     expect(container.textContent).toContain("Message du stage");
     expect(container.textContent).not.toContain("Le 12 juin.");
     expect(container.textContent).not.toContain("Erreur de la discussion Révisions");
+  });
+
+  it("une décision revenue après un changement de discussion n'y fait pas apparaître la carte", async () => {
+    const pending = { ...ACTION, conversationId: "c1" };
+    api.openActions.mockResolvedValue([pending]);
+    let decided: (action: PendingAction) => void = () => {};
+    api.approve.mockReturnValue(new Promise<PendingAction>((resolve) => (decided = resolve)));
+    await render(<ChatView />);
+    await click(container.querySelectorAll(".conversation")[0]);
+    await click(button("Confirmer"));
+
+    await click(container.querySelectorAll(".conversation")[1]);
+    await act(async () => decided({ ...pending, status: "EXECUTED", result: "Mail envoyé" }));
+
+    expect(container.textContent).toContain("Message du stage");
+    expect(container.textContent).not.toContain("Envoyer un mail à Léa");
   });
 
   it("ne supprime une discussion qu'après la confirmation de l'utilisateur", async () => {

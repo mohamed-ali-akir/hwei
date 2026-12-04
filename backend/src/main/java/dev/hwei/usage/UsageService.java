@@ -21,6 +21,8 @@ public class UsageService {
 
     private static final Logger log = LoggerFactory.getLogger(UsageService.class);
     private static final BigDecimal ONE_MILLION = BigDecimal.valueOf(1_000_000);
+    /** Taille des colonnes {@code agent} et {@code model} de la table {@code llm_usage}. */
+    static final int COLUMN_MAX = 64;
 
     private final LlmUsageRepository repository;
     private final Clock clock;
@@ -52,7 +54,8 @@ public class UsageService {
     }
 
     private BigDecimal record(UUID conversationId, String agent, String model, TokenCounts tokens, BigDecimal cost) {
-        repository.save(new LlmUsage(conversationId, agent, model, tokens, cost, clock.instant()));
+        // Colonnes en VARCHAR(64) : un long nom de modèle Ollama (« hf.co/… ») ferait échouer chaque réponse.
+        repository.save(new LlmUsage(conversationId, fit(agent), fit(model), tokens, cost, clock.instant()));
         // Métriques exposées sur /actuator/metrics (authentifié) : appels, tokens et coût par agent.
         metrics.counter("hwei.ai.calls", "agent", agent, "model", model).increment();
         metrics.counter("hwei.ai.tokens", "agent", agent, "type", "input").increment(tokens.input());
@@ -60,6 +63,10 @@ public class UsageService {
         metrics.counter("hwei.ai.tokens", "agent", agent, "type", "cache_read").increment(tokens.cacheRead());
         metrics.counter("hwei.ai.cost.usd", "agent", agent).increment(cost.doubleValue());
         return cost;
+    }
+
+    private static String fit(String value) {
+        return value.length() <= COLUMN_MAX ? value : value.substring(0, COLUMN_MAX);
     }
 
     /** @throws UserFacingException si le budget du mois est atteint (un budget de 0 signifie « illimité ») */

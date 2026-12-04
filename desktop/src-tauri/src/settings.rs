@@ -122,6 +122,23 @@ pub fn is_web_url(raw: &str) -> bool {
     }
 }
 
+/// Seule page que l'interface peut faire ouvrir sans confirmation : la connexion Google, dont le backend
+/// donne l'adresse (`hwei.google.authorization-url`). Toute autre adresse passe par une action confirmée.
+pub fn is_google_sign_in_url(raw: &str) -> bool {
+    match url::Url::parse(raw) {
+        Ok(url) => {
+            url.scheme() == "https"
+                && url.host_str() == Some("accounts.google.com")
+                && url.port().is_none()
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.path() == "/o/oauth2/v2/auth"
+                && url.fragment().is_none()
+        }
+        Err(_) => false,
+    }
+}
+
 impl Settings {
     pub fn validate(&self) -> Result<(), String> {
         let backend = url::Url::parse(&self.backend_url).map_err(|_| "Adresse du backend invalide".to_string())?;
@@ -292,6 +309,25 @@ mod tests {
         assert!(!is_web_url("file:///C:/Windows"));
         assert!(!is_web_url("javascript:alert(1)"));
         assert!(!is_web_url("https://user:pw@site.fr"));
+    }
+
+    #[test]
+    fn l_interface_ne_peut_ouvrir_que_la_connexion_google() {
+        assert!(is_google_sign_in_url(
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=x&redirect_uri=http%3A%2F%2F127.0.0.1%3A8080%2Fcb&state=s"
+        ));
+        for url in [
+            "https://exemple.fr/o/oauth2/v2/auth",
+            "http://accounts.google.com/o/oauth2/v2/auth",
+            "https://accounts.google.com.exemple.fr/o/oauth2/v2/auth",
+            "https://accounts.google.com:8443/o/oauth2/v2/auth",
+            "https://moi@accounts.google.com/o/oauth2/v2/auth",
+            "https://accounts.google.com/ServiceLogin?continue=https://exemple.fr",
+            "https://accounts.google.com/o/oauth2/v2/auth/../../../logout",
+            "file:///C:/Windows",
+        ] {
+            assert!(!is_google_sign_in_url(url), "{url}");
+        }
     }
 
     #[test]

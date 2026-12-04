@@ -6,6 +6,7 @@ mod approval;
 mod backend;
 mod secrets;
 mod settings;
+mod shortcuts;
 mod voice;
 
 use serde::Serialize;
@@ -63,7 +64,24 @@ fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
     text.parse().map_err(|e| format!("Raccourci invalide « {text} » : {e}"))
 }
 
-/// Enregistre les raccourcis demandés ; en cas d'échec, rien n'est modifié côté appli.
+/// Gestionnaire de raccourcis du système, vu par `shortcuts::register`.
+struct SystemShortcuts<'a>(&'a tauri_plugin_global_shortcut::GlobalShortcut<tauri::Wry>);
+
+impl shortcuts::Registry<Shortcut> for SystemShortcuts<'_> {
+    fn unregister_all(&self) -> Result<(), String> {
+        self.0.unregister_all().map_err(|e| e.to_string())
+    }
+
+    fn register(&self, shortcut: Shortcut) -> Result<(), String> {
+        self.0.register(shortcut).map_err(|e| e.to_string())
+    }
+
+    fn unregister(&self, shortcut: Shortcut) -> Result<(), String> {
+        self.0.unregister(shortcut).map_err(|e| e.to_string())
+    }
+}
+
+/// Enregistre les raccourcis demandés ; en cas d'échec, aucun raccourci ne reste pris au système.
 fn register_shortcuts(app: &AppHandle, settings: &Settings) -> Result<(Option<Shortcut>, Option<Shortcut>), String> {
     let main = parse_shortcut(&settings.shortcut)?;
     let ptt = if settings.voice.mode == VoiceMode::Off {
@@ -71,17 +89,11 @@ fn register_shortcuts(app: &AppHandle, settings: &Settings) -> Result<(Option<Sh
     } else {
         Some(parse_shortcut(&settings.voice.push_to_talk_shortcut)?)
     };
-    let manager = app.global_shortcut();
-    manager.unregister_all().map_err(|e| e.to_string())?;
-    manager
-        .register(main)
-        .map_err(|e| format!("Raccourci « {} » indisponible (déjà utilisé par une autre appli ?) : {e}", settings.shortcut))?;
-    if let Some(ptt) = ptt {
-        manager.register(ptt).map_err(|e| {
-            format!("Raccourci « {} » indisponible : {e}", settings.voice.push_to_talk_shortcut)
-        })?;
-    }
-    Ok((Some(main), ptt))
+    shortcuts::register(
+        &SystemShortcuts(app.global_shortcut()),
+        (main, settings.shortcut.as_str()),
+        ptt.map(|ptt| (ptt, settings.voice.push_to_talk_shortcut.as_str())),
+    )
 }
 
 fn voice_mode(mode: VoiceMode) -> Mode {
@@ -224,11 +236,12 @@ fn api_stream_cancel(state: State<'_, AppState>, id: u32) {
     }
 }
 
-/// Ouvre une page web dans le navigateur par défaut (connexion Google, liens d'événements…).
+/// Ouvre la page de connexion Google dans le navigateur par défaut (bouton des réglages). Rien d'autre :
+/// un script injecté dans la WebView ne doit pas pouvoir ouvrir une page de son choix sans confirmation.
 #[tauri::command]
 fn open_url(app: AppHandle, url: String) -> Result<(), String> {
-    if !settings::is_web_url(&url) {
-        return Err(format!("Adresse refusée : {url}"));
+    if !settings::is_google_sign_in_url(&url) {
+        return Err(format!("Adresse refusée : seule la page de connexion Google peut être ouverte ici ({url})"));
     }
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }

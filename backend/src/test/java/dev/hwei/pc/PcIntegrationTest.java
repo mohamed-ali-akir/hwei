@@ -97,4 +97,14 @@ class PcIntegrationTest {
 
         assertThat(response.status()).isEqualTo(400);
     }
+
+    @Test
+    void unCatalogueAvecUnElementNulEstRefuseSansErreurServeur() {
+        var projects = new java.util.ArrayList<Object>();
+        projects.add(null);
+
+        var response = api.put("/api/v1/pc/catalog", Map.of("projects", projects, "profiles", List.of()));
+
+        assertThat(response.status()).isEqualTo(400);
+    }
 }

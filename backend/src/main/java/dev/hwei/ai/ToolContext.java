@@ -37,7 +37,9 @@ public record ToolContext(UUID conversationId, ProgressListener progress, CallBu
 
     /** Appelé par {@link Untrusted#wrap(ToolContext, String, String)}. */
     public void markExternalContent() {
-        external.set(true);
+        if (!external.getAndSet(true)) {
+            progress.onExternalContentRead();
+        }
     }
 
     /**

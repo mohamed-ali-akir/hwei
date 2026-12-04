@@ -1,6 +1,7 @@
 package dev.hwei.memory;
 
 import dev.hwei.ai.MemoryContext;
+import dev.hwei.common.ConflictException;
 import dev.hwei.common.NotFoundException;
 import java.time.Clock;
 import java.time.Instant;
@@ -57,6 +58,11 @@ public class MemoryService implements MemoryContext {
     @Transactional
     public MemoryView update(UUID id, String content, MemoryCategory category) {
         MemoryFact fact = repository.findById(id).orElseThrow(() -> new NotFoundException("Souvenir introuvable"));
+        // Même texte qu'un autre souvenir (à la casse près) : l'index unique ferait échouer l'écriture en 500.
+        var same = repository.findByContentIgnoreCase(content == null ? "" : content.strip().replaceAll("\\s+", " "));
+        if (same.isPresent() && !same.get().getId().equals(id)) {
+            throw new ConflictException("Hwei connaît déjà ce souvenir : modifie ou supprime l'autre.");
+        }
         fact.update(content, category, clock.instant());
         return MemoryView.of(fact);
     }

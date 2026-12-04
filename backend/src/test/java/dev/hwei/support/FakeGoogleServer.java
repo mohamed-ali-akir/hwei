@@ -145,6 +145,18 @@ public final class FakeGoogleServer implements AutoCloseable {
             }
             return;
         }
+        if (path.startsWith("/calendar/v3/calendars/primary/events/") && method.equals("GET")) {
+            // Lecture d'un événement : celui de la liste (eventsJson) qui porte cet identifiant.
+            String id = path.substring("/calendar/v3/calendars/primary/events/".length());
+            for (var item : JSON.readTree(eventsJson).path("items")) {
+                if (id.equals(item.path("id").asString(""))) {
+                    respond(exchange, 200, JSON.writeValueAsString(item));
+                    return;
+                }
+            }
+            respond(exchange, 404, "{\"error\":{\"code\":404}}");
+            return;
+        }
         if (path.startsWith("/calendar/v3/calendars/primary/events/") && method.equals("DELETE")) {
             exchange.sendResponseHeaders(204, -1);
             exchange.close();

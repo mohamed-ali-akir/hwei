@@ -96,6 +96,18 @@ public class CalendarClient {
         return toEvent(api.post(eventsUri(null), body), zone);
     }
 
+    /** Relit un événement par son identifiant (pour montrer son vrai titre avant de le supprimer). */
+    public Event get(String eventId, ZoneId zone) {
+        if (!isEventId(eventId)) {
+            throw new IllegalArgumentException("Identifiant d'événement invalide");
+        }
+        JsonNode item = api.get(eventsUri(eventId));
+        if ("cancelled".equals(item.path("status").asString(""))) {
+            throw new GoogleApiException("Cet événement a déjà été supprimé", 410);
+        }
+        return toEvent(item, zone);
+    }
+
     public void delete(String eventId) {
         if (!isEventId(eventId)) {
             throw new IllegalArgumentException("Identifiant d'événement invalide");
