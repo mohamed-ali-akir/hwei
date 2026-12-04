@@ -143,7 +143,8 @@ impl Settings {
     pub fn validate(&self) -> Result<(), String> {
         let backend = url::Url::parse(&self.backend_url).map_err(|_| "Adresse du backend invalide".to_string())?;
         if !matches!(backend.scheme(), "http" | "https") {
-            return Err("L'adresse du backend doit commencer par http:// ou https://".into());
+            // Seul http:// est accepté ensuite (backend local) : le message ne propose plus https:// (ré-audit, 04/12/2026).
+            return Err("L'adresse du backend doit commencer par http:// (ex. http://127.0.0.1:8080)".into());
         }
         if !crate::approval::is_local_backend(&self.backend_url) {
             return Err("Le backend doit tourner sur ce PC : http://127.0.0.1:<port> ou http://localhost:<port>".into());
@@ -398,6 +399,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut settings = valid();
         settings.backend_url = "ftp://x".into();
+        assert!(!settings.validate().unwrap_err().contains("https://"));
         assert!(save(dir.path(), &settings).is_err());
         assert!(!path_in(dir.path()).exists());
     }
