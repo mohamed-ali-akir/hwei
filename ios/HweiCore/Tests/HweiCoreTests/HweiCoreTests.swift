@@ -237,3 +237,12 @@ final class ServerAddressTests: XCTestCase {
         XCTAssertTrue(ServerAddress.invalidMessage.contains("http://"), "http est accepté : le message doit le dire")
     }
 }
+
+final class JSONValueTextTests: XCTestCase {
+
+    func testLesNombresSontLisiblesSansArreterLAppli() {
+        XCTAssertEqual(JSONValue.number(42).text, "42")
+        XCTAssertEqual(JSONValue.number(2.5).text, "2.5")
+        XCTAssertNotNil(JSONValue.number(1e20).text, "un très grand nombre ne doit plus faire planter Int(_:)")
+    }
+}

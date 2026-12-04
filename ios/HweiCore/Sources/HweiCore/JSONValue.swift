@@ -42,7 +42,8 @@ public enum JSONValue: Codable, Equatable, Sendable {
     public var text: String? {
         switch self {
         case .string(let value): return value
-        case .number(let value): return value.rounded() == value ? String(Int(value)) : String(value)
+        // Int(1e20) arrête l'appli : seuls les entiers représentables exactement passent par Int (ré-audit, 04/12/2026).
+        case .number(let value): return value.rounded() == value && abs(value) < 1e15 ? String(Int(value)) : String(value)
         case .bool(let value): return value ? "oui" : "non"
         case .array(let values): return values.compactMap(\.text).joined(separator: ", ")
         case .object, .null: return nil
