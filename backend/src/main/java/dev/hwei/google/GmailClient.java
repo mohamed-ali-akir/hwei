@@ -254,8 +254,7 @@ public class GmailClient {
         }
         String html = findPart(part, "text/html");
         if (html != null) {
-            return html.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ")
-                    .replaceAll("(?s)<[^>]+>", " ")
+            return stripTags(html)
                     // « &amp; » en dernier : sinon « &amp;lt; » (le texte « &lt; ») serait décodé deux fois en « < ».
                     .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
                     .replaceAll("[ \\t]+", " ")
@@ -263,6 +262,68 @@ public class GmailClient {
                     .strip();
         }
         return "";
+    }
+
+    /**
+     * Retire les balises (chacune remplacée par une espace) et les blocs script et style, en un seul passage.
+     * Les regex d'avant ({@code <[^>]+>}, {@code <(script|style)[^>]*>.*?</\1>}) reprenaient la lecture à chaque
+     * « < » sans fermeture : un mail fait de « < » ou de « <script> » répétés coûtait un temps quadratique
+     * (80 000 « < » : 10 s ; un mail de 1 Mo : des dizaines de minutes de calcul).
+     */
+    static String stripTags(String html) {
+        StringBuilder out = new StringBuilder(html.length());
+        // Fermetures qu'on sait absentes de la suite : on ne les recherche pas une seconde fois (temps linéaire).
+        boolean noScriptEnd = false;
+        boolean noStyleEnd = false;
+        int i = 0;
+        while (i < html.length()) {
+            int open = html.indexOf('<', i);
+            if (open < 0) {
+                out.append(html, i, html.length());
+                break;
+            }
+            out.append(html, i, open);
+            String block = html.regionMatches(true, open, "<script", 0, 7) ? "</script"
+                    : html.regionMatches(true, open, "<style", 0, 6) ? "</style" : null;
+            int close = html.indexOf('>', open + 1);
+            if (close < 0) {
+                // Plus aucune balise fermée plus loin : le reste est du texte (comme la regex d'avant).
+                out.append(html, open, html.length());
+                break;
+            }
+            if (close == open + 1) {
+                out.append('<'); // « <> » n'est pas une balise
+                i = open + 1;
+                continue;
+            }
+            out.append(' ');
+            i = close + 1;
+            boolean script = "</script".equals(block);
+            if (block != null && !(script ? noScriptEnd : noStyleEnd)) {
+                int end = indexOfIgnoreCase(html, block, i);
+                int endClose = end < 0 ? -1 : html.indexOf('>', end);
+                if (endClose < 0) {
+                    // Bloc jamais fermé : seule sa balise ouvrante est retirée, comme avec la regex d'avant.
+                    if (script) {
+                        noScriptEnd = true;
+                    } else {
+                        noStyleEnd = true;
+                    }
+                } else {
+                    i = endClose + 1;
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    private static int indexOfIgnoreCase(String text, String needle, int from) {
+        for (int at = text.indexOf('<', from); at >= 0; at = text.indexOf('<', at + 1)) {
+            if (text.regionMatches(true, at, needle, 0, needle.length())) {
+                return at;
+            }
+        }
+        return -1;
     }
 
     private static String findPart(JsonNode part, String mimeType) {
