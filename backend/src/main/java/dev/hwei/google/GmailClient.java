@@ -256,7 +256,8 @@ public class GmailClient {
         if (html != null) {
             return html.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ")
                     .replaceAll("(?s)<[^>]+>", " ")
-                    .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                    // « &amp; » en dernier : sinon « &amp;lt; » (le texte « &lt; ») serait décodé deux fois en « < ».
+                    .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
                     .replaceAll("[ \\t]+", " ")
                     .replaceAll("\\s*\\n\\s*", "\n")
                     .strip();

@@ -48,6 +48,17 @@ class GmailClientTest {
     }
 
     @Test
+    void lesEntitesHtmlNeSontDecodeesQuUneFois() {
+        var json = JsonMapper.builder().build();
+        // « &amp;lt;b&amp;gt; » est le texte « &lt;b&gt; » écrit dans le mail : il ne doit pas devenir une balise.
+        String html = Base64.getUrlEncoder().encodeToString(
+                "<p>Tape &amp;lt;b&amp;gt; &amp; &lt;i&gt;</p>".getBytes(StandardCharsets.UTF_8));
+        var part = json.readTree("{\"mimeType\":\"text/html\",\"body\":{\"data\":\"" + html + "\"}}");
+
+        assertThat(GmailClient.extractText(part)).isEqualTo("Tape &lt;b&gt; & <i>");
+    }
+
+    @Test
     void unLotNeGardeQueLesReponses200DesMailsDemandes() {
         var json = JsonMapper.builder().build();
         // Limite entre guillemets dans l'en-tête, parties en erreur, intruse ou illisible.
