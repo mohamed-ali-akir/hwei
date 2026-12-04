@@ -111,6 +111,11 @@ public class BriefingService {
         } catch (UserFacingException e) {
             log.info("Résumé du brief indisponible : {}", e.getMessage());
             return null;
+        } catch (RuntimeException e) {
+            // Réponse illisible du modèle (JSON abîmé, proxy…) : le brief reste utile sans son résumé
+            // (ré-audit, 04/12/2026 : c'était une erreur 500 qui faisait perdre agenda, tâches et mails).
+            log.warn("Résumé du brief en échec", e);
+            return null;
         }
     }
 

@@ -70,6 +70,20 @@ class OllamaDirectModeIntegrationTest {
     }
 
     @Test
+    void uneReponseIlliseDuModeleNeCassePasLeBrief() {
+        ollama.replyError(200, "<html>proxy</html>"); // 200 mais pas du JSON
+
+        var response = api.get("/api/v1/briefing?summary=true");
+
+        // Avant : JacksonException non attrapée, erreur 500 et brief perdu en entier (ré-audit, 04/12/2026).
+        assertThat(response.status()).isEqualTo(200);
+        JsonNode briefing = api.json(response);
+        assertThat(ollama.requests()).hasSize(1);
+        assertThat(briefing.get("summary").isNull()).isTrue();
+        assertThat(briefing.get("events").get("unavailable").asString()).contains("Google n'est pas connecté");
+    }
+
+    @Test
     void lesOutilsGoogleNeSontPasProposesSansCompteConnecte() {
         ollama.replyText("Bonjour !");
 
