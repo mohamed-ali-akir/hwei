@@ -125,8 +125,4 @@ public final class ToolInput {
             }
         });
     }
-
-    public Map<String, Object> raw() {
-        return values;
-    }
 }
