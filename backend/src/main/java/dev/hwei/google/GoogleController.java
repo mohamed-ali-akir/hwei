@@ -19,14 +19,14 @@ class GoogleController {
 
     private static final Logger log = LoggerFactory.getLogger(GoogleController.class);
 
-    private final GoogleAuthService auth;
+    private final GoogleConnection auth;
 
-    GoogleController(GoogleAuthService auth) {
+    GoogleController(GoogleConnection auth) {
         this.auth = auth;
     }
 
     @GetMapping
-    GoogleAuthService.Status status() {
+    GoogleConnection.Status status() {
         return auth.status();
     }
 

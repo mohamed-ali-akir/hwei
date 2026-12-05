@@ -40,7 +40,7 @@ class CalendarSpecialist {
 
     @Bean
     @Order(20)
-    Specialist calendarAgent(CalendarClient calendar, ActionService actions, Clock clock, GoogleAuthService google) {
+    Specialist calendarAgent(CalendarClient calendar, ActionService actions, Clock clock, GoogleConnection google) {
         return new Agent(calendar, actions, clock, google);
     }
 
@@ -123,9 +123,9 @@ class CalendarSpecialist {
         private final CalendarClient calendar;
         private final ActionService actions;
         private final Clock clock;
-        private final GoogleAuthService google;
+        private final GoogleConnection google;
 
-        Agent(CalendarClient calendar, ActionService actions, Clock clock, GoogleAuthService google) {
+        Agent(CalendarClient calendar, ActionService actions, Clock clock, GoogleConnection google) {
             this.calendar = calendar;
             this.actions = actions;
             this.clock = clock;

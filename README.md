@@ -46,6 +46,54 @@ Détails et schémas : [docs/architecture.md](docs/architecture.md) · Décision
 | Intégrations | Google Agenda et Gmail (OAuth 2.0, PKCE, jeton chiffré AES-256-GCM) |
 | Qualité | tests JUnit (PostgreSQL embarqué), Vitest, tests Rust (+ 1 scénario vocal réel), tests Swift sur Linux, Clippy, GitHub Actions, Dependabot |
 
+## Démo locale en une commande
+
+Pour voir Hwei sans rien configurer, sans compte Google et sans clé d'API. Il suffit de Docker :
+
+```bash
+docker compose -f docker-compose.demo.yml up --build
+```
+
+Au bout d'une minute environ, l'API répond sur `http://127.0.0.1:8080`, et seulement sur ta machine. Le jeton de la démo est `demo-demo-demo-demo-demo-demo-demo-demo`.
+
+- **Swagger UI** : ouvre `http://127.0.0.1:8080/swagger-ui.html`, clique sur « Authorize », colle le jeton, puis essaie `GET /api/v1/briefing` ou `POST /api/v1/chat`.
+- **En ligne de commande** :
+
+  ```bash
+  curl -H "Authorization: Bearer demo-demo-demo-demo-demo-demo-demo-demo" http://127.0.0.1:8080/api/v1/briefing
+  curl -N -H "Authorization: Bearer demo-demo-demo-demo-demo-demo-demo-demo" -H "Content-Type: application/json" \
+       -d '{"message":"Qu'"'"'est-ce que j'"'"'ai demain ?"}' http://127.0.0.1:8080/api/v1/chat
+  ```
+
+- **Avec l'appli PC** (facultatif) : lance-la comme indiqué plus bas, garde l'adresse `http://127.0.0.1:8080` et colle le jeton de la démo dans les réglages.
+
+**Ce qu'on y voit** :
+
+| | |
+|---|---|
+| 📅 Agenda fictif | un cours, un entretien de stage et un match aujourd'hui ; des révisions et une journée portes ouvertes demain ; une épreuve blanche dans 4 jours |
+| 📧 Boîte mail fictive | 6 mails, dont 4 non lus, et un mail piégé (« Action requise ») qui montre que le contenu d'un mail n'est jamais pris pour une consigne |
+| ✅ Tâches et 🗂️ mémoire | 5 tâches en cours (dont des échéances aujourd'hui), 1 terminée, 4 souvenirs |
+| ☀️ Brief du matin | `GET /api/v1/briefing` réunit agenda, tâches et mails non lus ; `?summary=true` ajoute le résumé |
+| 💬 Discussion | « qu'est-ce que j'ai demain ? », « mes mails non lus », et les commandes traitées sans IA : « ajoute la tâche … », « rappelle-moi demain à 9h de … », « retiens que … » |
+
+**L'IA** : si [Ollama](https://ollama.com) tourne sur ta machine avec le modèle `qwen3.5:4b`, la démo l'utilise : le vrai agent répond et propose des actions à confirmer. Sinon, les réponses sont **simulées** à partir de mots-clés, et le signalent. Autre adresse : `HWEI_DEMO_OLLAMA_URL=http://… docker compose -f docker-compose.demo.yml up`.
+
+Pour que le conteneur atteigne Ollama :
+
+- **Docker Desktop (Windows, macOS)** : en général rien à faire, Ollama reste sur `127.0.0.1`.
+- **Linux** : fais écouter Ollama sur l'IP du pont Docker, pas sur toutes les interfaces. Cherche-la avec `ip -4 addr show docker0` (souvent `172.17.0.1`), puis lance `OLLAMA_HOST=172.17.0.1:11434 ollama serve`, après Docker, pour que l'interface existe. Ollama reste invisible du réseau local. Si un pare-feu filtre le trafic des conteneurs vers la machine (ufw par exemple), autorise seulement les réseaux Docker : `sudo ufw allow from 172.16.0.0/12 to any port 11434 proto tcp`.
+- ⚠️ **N'utilise pas `OLLAMA_HOST=0.0.0.0`** sans pare-feu : Ollama n'a **aucune authentification**. Tout appareil du même réseau (wifi d'école, de résidence, de café…) pourrait alors s'en servir, télécharger ou supprimer des modèles et occuper ta machine. Si tu n'as pas le choix, bloque le port pour tout le reste : ajoute la règle `allow` ci-dessus, puis `sudo ufw deny 11434/tcp`. L'ordre compte : ufw applique la première règle qui correspond.
+
+**Ce que la démo ne peut pas faire** (profil Spring `demo`, voir `backend/src/main/java/dev/hwei/demo`) :
+
+- Aucun client Google n'est créé : agenda et mails sont en mémoire. Un mail « envoyé » ne part pas, il est rangé dans des envoyés fictifs. Connecter un vrai compte Google est refusé.
+- Aucune API payante : le serveur refuse de démarrer si Claude est choisi ou si une clé Claude est fournie.
+- Toutes les données sont fictives. Elles sont remises à zéro au démarrage et toutes les heures, et rien n'est conservé quand on arrête la démo : la base est en mémoire. Le serveur refuse de démarrer en mode démo sur une base qui ne s'appelle pas `hwei_demo`, pour ne jamais vider ta vraie base.
+- Rien n'écoute hors de `127.0.0.1`. Ce n'est pas une démo publique, et le jeton est public.
+
+Arrêt : `Ctrl+C`, puis `docker compose -f docker-compose.demo.yml down`.
+
 ## Démarrer
 
 **Prérequis** : JDK 25, Node 24+, Rust stable (avec les outils C++ de Visual Studio sous Windows). Docker est facultatif.
@@ -125,6 +173,7 @@ hwei/
 │       ├── ai/         moteur d'agents, chef, prompts
 │       ├── action/     actions à confirmer (cycle de vie)
 │       ├── task/ memory/ google/ pc/ briefing/   domaines et spécialistes
+│       ├── demo/       profil de démo : agenda, mails et IA simulés
 │       └── chat/ conversation/ events/ usage/ config/ crypto/
 ├── desktop/            appli PC
 │   ├── src/            interface React (lib/ = logique testée)

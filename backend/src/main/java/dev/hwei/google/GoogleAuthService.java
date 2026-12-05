@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -30,9 +31,11 @@ import tools.jackson.databind.json.JsonMapper;
  * Connexion OAuth 2.0 à Google pour une appli de bureau : redirection vers 127.0.0.1, PKCE (S256)
  * et paramètre {@code state} à usage unique contre les attaques CSRF.
  * Seul le jeton de rafraîchissement est conservé, chiffré ; le jeton d'accès reste en mémoire.
+ * Jamais créé en mode démo : aucune connexion à Google n'y est possible.
  */
 @Service
-public class GoogleAuthService {
+@Profile("!demo")
+public class GoogleAuthService implements GoogleConnection {
 
     private static final Logger log = LoggerFactory.getLogger(GoogleAuthService.class);
 
@@ -72,10 +75,8 @@ public class GoogleAuthService {
     private record AccessToken(String value, Instant expiresAt) {
     }
 
-    public record Status(boolean configured, boolean connected, String email, Instant connectedAt) {
-    }
-
     @Transactional(readOnly = true)
+    @Override
     public Status status() {
         return accounts.findById(GoogleAccount.SINGLETON_ID)
                 .map(a -> new Status(config.enabled(), true, a.getEmail(), a.getConnectedAt()))
@@ -83,6 +84,7 @@ public class GoogleAuthService {
     }
 
     /** @return l'URL à ouvrir dans le navigateur pour autoriser Hwei */
+    @Override
     public String startAuthorization() {
         requireConfigured();
         if (!cipher.available()) {
@@ -113,6 +115,7 @@ public class GoogleAuthService {
      * Échange le code reçu sur la page de retour contre des jetons, puis enregistre le compte. Sans transaction
      * englobante : l'appel à Google ne garde pas une connexion à la base ouverte, l'enregistrement a la sienne.
      */
+    @Override
     public Status completeAuthorization(String code, String state) {
         requireConfigured();
         PendingAuthorization authorization = state == null ? null : pending.remove(state);
@@ -168,6 +171,7 @@ public class GoogleAuthService {
     }
 
     /** Révoque le jeton chez Google puis supprime le compte ; l'appel réseau se fait hors transaction. */
+    @Override
     public void disconnect() {
         accounts.findById(GoogleAccount.SINGLETON_ID).ifPresent(account -> {
             try {

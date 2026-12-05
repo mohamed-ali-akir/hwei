@@ -1,0 +1,11 @@
+# Profil « demo » (docker compose -f docker-compose.demo.yml up) : agenda et mails fictifs en mémoire,
+# aucun compte Google, IA locale (Ollama) si elle répond, sinon réponses simulées. Jamais d'API payante.
+# Ces valeurs écrasent celles de application.yml ; DemoGuard refuse de démarrer si elles sont contournées.
+hwei:
+  ai:
+    provider: ollama
+    api-key: ""
+    base-url: ""
+  google:
+    client-id: ""
+    client-secret: ""
