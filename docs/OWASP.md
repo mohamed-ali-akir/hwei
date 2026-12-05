@@ -243,6 +243,7 @@ Le contenu d'une PR est une donnée non fiable : il peut contenir une injection 
 | Lire le diff et le journal de la PR, préparés par une étape shell (`.audit-ia/pr.diff`, `pr.stat`, `pr.log`) | Écrire un fichier, pousser, publier un commentaire, aller sur le web |
 | Rendre un JSON conforme à un schéma strict (`critiques`, `elevees`, `moyennes`, `faibles`, `summary_markdown`) | Lire `/proc` et `/sys` (`--disallowedTools "Read(//proc/**)" "Read(//sys/**)"`) : les jetons du job restent dans l'environnement du processus, lisible par `/proc/self/environ` |
 | | Être piloté par une configuration apportée par la PR : `CLAUDE.md`, `AGENTS.md`, `.mcp.json` et les dossiers `.claude/` sont supprimés de l'espace de travail, à toute profondeur, avant la revue (ils restent relus dans le diff) |
+| | Lire hors de l'espace de travail via un lien symbolique : les liens symboliques apportés par la PR sont supprimés avant la revue (`find . -type l -not -path "./.git/*" -delete`) |
 
 Autres garde-fous :
 
@@ -261,3 +262,4 @@ Autres garde-fous :
 |---|---|---|
 | 05/12/2026 | `253fe24` | Premier audit OWASP Top 10 (2025) et Top 10 LLM (2025) : 0 critique, 0 élevée, 5 moyennes, 8 faibles. Ajout de la revue IA sur chaque PR. |
 | 05/12/2026 | `71ff2fd` | Durcissement de la revue IA : agent limité à Read, Grep et Glob en mode `dontAsk`, `/proc` et `/sys` interdits, configuration d'agent de la PR supprimée, sortie validée (fail-closed), commentaire unique repéré par le marqueur `<!-- audit-ia -->` (avant : `gh pr comment --edit-last` pouvait écraser un autre commentaire du bot), refus de publier un motif de jeton. Constats inchangés. |
+| 05/12/2026 | `81c244f` | Les liens symboliques apportés par la PR sont supprimés de l'espace de travail avant la revue (`find . -type l`). Constats inchangés. |

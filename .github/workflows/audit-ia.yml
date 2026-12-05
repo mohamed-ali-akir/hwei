@@ -78,6 +78,8 @@ jobs:
           # de travail. Elle reste visible dans le diff, donc relue.
           find . \( -name CLAUDE.md -o -name AGENTS.md -o -name .mcp.json \) -not -path './.git/*' -delete
           find . -type d -name .claude -not -path './.git/*' -prune -exec rm -rf {} +
+          # Les liens symboliques apportés par la PR pourraient pointer hors de l'espace de travail.
+          find . -type l -not -path "./.git/*" -delete
           rm -rf .audit-ia
           mkdir .audit-ia
           git diff --no-ext-diff --no-textconv --no-color HEAD^1 HEAD > .audit-ia/pr.diff
