@@ -232,6 +232,27 @@ Hwei envoie des données à un LLM : Ollama en local par défaut, ou Claude (API
 ## Contrôle continu
 
 - **Revue IA sur chaque PR** : `.github/workflows/audit-ia.yml` relit le diff selon l'OWASP Top 10 2025 et le Top 10 LLM, le croise avec ce document, publie un commentaire de synthèse et fait échouer la PR si elle trouve un constat critique. Ses conclusions sont des pistes à vérifier, pas une preuve.
+
+### Revue IA sur chaque PR : ce que l'agent peut et ne peut pas faire
+
+Le contenu d'une PR est une donnée non fiable : il peut contenir une injection de prompt visant l'agent de revue. Le workflow est donc conçu pour qu'un agent trompé ne puisse ni agir, ni faire fuiter de secret.
+
+| L'agent peut | L'agent ne peut pas |
+|---|---|
+| Lire le dépôt avec `Read`, `Grep` et `Glob` | Lancer une commande : ni Bash, ni `git`, ni `gh` (`--allowedTools "Read,Grep,Glob"`, `--permission-mode dontAsk` : tout autre outil est refusé sans demande) |
+| Lire le diff et le journal de la PR, préparés par une étape shell (`.audit-ia/pr.diff`, `pr.stat`, `pr.log`) | Écrire un fichier, pousser, publier un commentaire, aller sur le web |
+| Rendre un JSON conforme à un schéma strict (`critiques`, `elevees`, `moyennes`, `faibles`, `summary_markdown`) | Lire `/proc` et `/sys` (`--disallowedTools "Read(//proc/**)" "Read(//sys/**)"`) : les jetons du job restent dans l'environnement du processus, lisible par `/proc/self/environ` |
+| | Être piloté par une configuration apportée par la PR : `CLAUDE.md`, `AGENTS.md`, `.mcp.json` et les dossiers `.claude/` sont supprimés de l'espace de travail, à toute profondeur, avant la revue (ils restent relus dans le diff) |
+
+Autres garde-fous :
+
+- déclencheur `pull_request` (jamais `pull_request_target`), ni brouillon ni PR venue d'un fork (`allow_fork_prs: "false"` en plus) ; permissions `contents: read` et `pull-requests: write`, pas d'`id-token` ; `actions/checkout` et `anthropics/claude-code-action` épinglées par SHA, `persist-credentials: false` ;
+- authentification par le jeton OAuth `CLAUDE_CODE_OAUTH_TOKEN`, jamais par une clé d'API ; sans ce secret, la revue est sautée et la PR reste verte ;
+- `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"` : les sous-processus de l'agent ne reçoivent pas les jetons ;
+- aucun texte de la PR (titre, corps, nom de branche) n'est interpolé dans un bloc `run:` ; la sortie du modèle ne passe que par l'environnement et par `jq` ;
+- une étape shell publie ou met à jour **un seul** commentaire, celui de `github-actions[bot]` qui commence par le marqueur `<!-- audit-ia -->`, via `gh api` (un autre commentaire du bot n'est jamais écrasé) ; elle refuse de publier un texte qui contient `sk-ant-`, `ghp_`, `ghs_` ou `github_pat_` ;
+- fail-closed : sortie vide, JSON invalide ou champ manquant => le job échoue ; constat critique => le job échoue ;
+- 30 tours au plus, 20 minutes au plus.
 - **Tests existants** : JUnit avec un vrai PostgreSQL et de faux serveurs Anthropic, Ollama et Google ; Vitest ; `cargo test` et Clippy ; tests Swift (`.github/workflows/ci.yml`, `ios.yml`).
 
 ## Historique
@@ -239,3 +260,4 @@ Hwei envoie des données à un LLM : Ollama en local par défaut, ou Claude (API
 | Date | Commit | Changement |
 |---|---|---|
 | 05/12/2026 | `253fe24` | Premier audit OWASP Top 10 (2025) et Top 10 LLM (2025) : 0 critique, 0 élevée, 5 moyennes, 8 faibles. Ajout de la revue IA sur chaque PR. |
+| 05/12/2026 | `71ff2fd` | Durcissement de la revue IA : agent limité à Read, Grep et Glob en mode `dontAsk`, `/proc` et `/sys` interdits, configuration d'agent de la PR supprimée, sortie validée (fail-closed), commentaire unique repéré par le marqueur `<!-- audit-ia -->` (avant : `gh pr comment --edit-last` pouvait écraser un autre commentaire du bot), refus de publier un motif de jeton. Constats inchangés. |
