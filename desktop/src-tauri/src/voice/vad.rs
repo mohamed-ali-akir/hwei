@@ -64,10 +64,11 @@ impl Vad {
     fn frame(&mut self, frame: Vec<f32>) -> Option<Vec<f32>> {
         let energy = rms(&frame);
         let speech = energy > self.threshold();
-        if !speech {
-            // Le bruit de fond suit lentement le niveau des trames silencieuses.
-            self.noise_floor = self.noise_floor * 0.95 + energy * 0.05;
-        }
+        // Le bruit de fond suit vite le niveau des trames silencieuses, et très lentement celui des autres
+        // (moitié du chemin en 40 s environ) : sans cela, un bruit qui s'installe au-dessus du seuil serait
+        // pris pour une parole sans fin. Une phrase, bien plus courte, ne relève presque pas le seuil.
+        let rate = if speech { 0.0005 } else { 0.05 };
+        self.noise_floor += (energy - self.noise_floor) * rate;
 
         if !self.in_speech {
             self.speech_run = if speech { self.speech_run + 1 } else { 0 };
