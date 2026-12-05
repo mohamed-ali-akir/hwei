@@ -33,10 +33,8 @@ struct HweiClient: Sendable {
         let result: (Data, URLResponse)
         do {
             result = try await Self.session.data(for: request)
-        } catch is CancellationError {
-            throw CancellationError()
         } catch {
-            throw HweiError.offline
+            throw Self.transportError(error)
         }
         let (data, response) = result
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -55,7 +53,7 @@ struct HweiClient: Sendable {
         do {
             opened = try await Self.session.bytes(for: request)
         } catch {
-            throw HweiError.offline
+            throw Self.transportError(error)
         }
         let (bytes, response) = opened
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -82,6 +80,15 @@ struct HweiClient: Sendable {
         if let message = parser.finish() {
             await deliver(message, onEvent)
         }
+    }
+
+    /// Une tâche annulée n'est pas une panne réseau : URLSession lève alors `URLError(.cancelled)`, pas
+    /// `CancellationError`, et l'appelant ne doit pas afficher « hors ligne ».
+    private static func transportError(_ error: Error) -> Error {
+        if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
+            return CancellationError()
+        }
+        return HweiError.offline
     }
 
     private func deliver(_ message: SSEMessage, _ onEvent: @MainActor (ChatEvent) -> Void) async {
