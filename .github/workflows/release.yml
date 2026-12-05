@@ -53,7 +53,7 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: Hwei ${{ github.ref_name }}
           releaseBody: Voir le README pour l'installation et la configuration. Empreintes SHA-256 dans les fichiers SHA256SUMS-*.txt.
-          releaseDraft: true
+          releaseDraft: false
       - name: Empreintes SHA-256 des installeurs
         shell: pwsh
         env:
