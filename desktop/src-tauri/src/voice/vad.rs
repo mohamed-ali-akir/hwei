@@ -167,4 +167,13 @@ mod tests {
         vad.push(&tone(300, 0.005));
         assert!(vad.push(&tone(300, 0.005)).is_empty());
     }
+
+    #[test]
+    fn un_bruit_continu_au_dessus_du_seuil_finit_par_etre_ignore() {
+        let mut vad = Vad::default();
+        // Bruit qui s'installe au-dessus du seuil (ventilateur qui accélère, musique) : pris pour de la parole
+        // au début, il ne doit pas réveiller Whisper toutes les 15 s pour toujours.
+        vad.push(&tone(1000, 0.03));
+        assert!(vad.push(&tone(2000, 0.03)).is_empty());
+    }
 }
