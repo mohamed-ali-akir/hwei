@@ -1,6 +1,6 @@
 [package]
 name = "hwei-desktop"
-version = "0.1.0"
+version = "1.0.0"
 description = "Appli PC de l'assistant personnel Hwei"
 authors = ["Mohamed-Ali Akir"]
 edition = "2021"
