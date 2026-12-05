@@ -81,7 +81,7 @@ public class GoogleApi {
     }
 
     private JsonNode execute(Function<String, String> call, boolean idempotent) {
-        return parse(run(call, idempotent));
+        return parse(run(call, idempotent), idempotent);
     }
 
     /**
@@ -140,8 +140,12 @@ public class GoogleApi {
         }
     }
 
-    /** Un corps qui n'est pas du JSON (page HTML d'un proxy, réponse tronquée) devient une erreur Google lisible. */
-    private JsonNode parse(String body) {
+    /**
+     * Un corps qui n'est pas du JSON (page HTML d'un proxy, réponse tronquée) devient une erreur Google lisible.
+     * Pour une écriture (envoi de mail, création), Google a pu l'exécuter avant que la réponse ne soit abîmée :
+     * le message invite à vérifier, pas à recommencer, pour ne pas envoyer ou créer deux fois.
+     */
+    private JsonNode parse(String body, boolean idempotent) {
         if (body == null || body.isBlank()) {
             return json.createObjectNode();
         }
@@ -149,7 +153,9 @@ public class GoogleApi {
             return json.readTree(body);
         } catch (JacksonException e) {
             log.warn("Réponse Google illisible : {}", Logs.body(body));
-            throw new GoogleApiException("Google a renvoyé une réponse illisible, réessaie dans un instant", 0);
+            throw new GoogleApiException(idempotent
+                    ? "Google a renvoyé une réponse illisible, réessaie dans un instant"
+                    : "Google a renvoyé une réponse illisible : l'envoi a peut-être eu lieu, vérifie avant de recommencer", 0);
         }
     }
 }
