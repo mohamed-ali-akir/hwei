@@ -51,7 +51,9 @@ export function ChatView() {
         setMessages(loaded);
         setActions(new Map(open.filter((a) => a.conversationId === id).map((a) => [a.id, a])));
       } catch (e) {
-        setErrors([{ at: new Date().toISOString(), text: errorMessage(e) }]);
+        if (currentRef.current === id) {
+          setErrors([{ at: new Date().toISOString(), text: errorMessage(e) }]);
+        }
       }
     },
     [api],
@@ -190,11 +192,12 @@ export function ChatView() {
     }
   }
 
+  // Triées comme dates : en texte, « 08:00:00.500Z » passerait avant « 08:00:00Z ».
   const timeline: TimelineItem[] = [
     ...messages.map((message): TimelineItem => ({ kind: "message", at: message.createdAt, message })),
     ...[...actions.values()].map((action): TimelineItem => ({ kind: "action", at: action.createdAt, action })),
     ...errors.map((error): TimelineItem => ({ kind: "error", at: error.at, text: error.text })),
-  ].sort((a, b) => a.at.localeCompare(b.at));
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
   return (
     <div className="chat">
