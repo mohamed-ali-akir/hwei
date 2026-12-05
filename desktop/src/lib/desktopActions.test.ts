@@ -104,8 +104,10 @@ describe("DesktopActionRunner", () => {
   });
 
   it("un compte rendu en échec n'empêche pas le rattrapage des actions suivantes", async () => {
-    const report = vi.fn((id: string) => (id === "a1" ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve({})));
-    const api = fakeApi(report as unknown as ReturnType<typeof vi.fn>);
+    const report = vi.fn().mockImplementation((id: string) =>
+      id === "a1" ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve({}),
+    );
+    const api = fakeApi(report);
     vi.mocked(api.desktopApprovedActions).mockResolvedValue([action({ id: "a1" }), action({ id: "a2" })]);
     const execute = vi.fn().mockResolvedValue("ok");
     const runner = new DesktopActionRunner(api, execute);
