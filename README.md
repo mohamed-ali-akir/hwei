@@ -92,6 +92,15 @@ cd desktop/src-tauri && cargo test       # partie native (dont la machine à ét
 cd ios/HweiCore && swift test            # cœur de l'appli iPhone (macOS ou Linux)
 ```
 
+| Partie | Tests | Outil |
+|---|---|---|
+| Backend Spring Boot | 206 | Maven Surefire |
+| Desktop React | 67 (11 fichiers) | Vitest |
+| Desktop Rust/Tauri | 71 (1 ignoré) | `cargo test` |
+| HweiCore Swift | 23 | `swift test` |
+
+Source : journaux de la CI GitHub Actions sur `main`, le 04/12/2026.
+
 Les agents sont testés contre un **faux serveur Anthropic** et un **faux Google** : la vraie boucle d'outils du SDK est exercée sans aucun appel payant.
 
 ## Sécurité, en bref
