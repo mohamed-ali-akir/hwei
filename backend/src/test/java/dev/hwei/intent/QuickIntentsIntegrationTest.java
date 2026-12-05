@@ -143,6 +143,18 @@ class QuickIntentsIntegrationTest {
     }
 
     @Test
+    void auDelaDeQuinzeTachesLeNombreAnnonceNEstPasFaux() {
+        for (int i = 1; i <= 20; i++) {
+            tasks.create(new TaskDraft("Tâche " + i, null, null, null));
+        }
+
+        String list = reply("Quelles sont mes tâches ?").get("content").asString();
+
+        assertThat(list).contains("plus de 15 tâches").doesNotContain("Tu as 15 tâches");
+        assertThat(list.lines().filter(l -> l.startsWith("• "))).hasSize(15);
+    }
+
+    @Test
     void uneTacheAmbigueEstLaisseeALIA() {
         tasks.create(new TaskDraft("Réviser le SQL", null, null, null));
         tasks.create(new TaskDraft("Réviser le réseau", null, null, null));

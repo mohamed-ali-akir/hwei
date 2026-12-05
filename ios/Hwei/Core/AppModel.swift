@@ -59,12 +59,13 @@ final class AppModel {
         guard let url = AppSettings.parseServer(server) else {
             return ServerAddress.invalidMessage
         }
-        AppSettings.serverURL = url
+        // Tout est vérifié avant d'enregistrer : un jeton refusé ne laisse pas l'adresse changée à moitié.
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             guard trimmed.count >= 32 else { return "Le jeton doit faire au moins 32 caractères." }
             guard Keychain.save(token: trimmed) else { return "Impossible d'enregistrer le jeton dans le trousseau." }
         }
+        AppSettings.serverURL = url
         await refreshConnection()
         if case .failed(let message) = connection {
             return message
@@ -162,7 +163,9 @@ final class AppModel {
             if updated.status == .executed || updated.status == .failed,
                let id = currentConversation, updated.conversationId == id {
                 // Le backend a ajouté un compte rendu dans la conversation.
-                if let messages = try? await client.send(.messages(id), as: [Message].self) {
+                // Et vérifier de nouveau après l'attente : une autre conversation a pu être ouverte entre-temps.
+                if let messages = try? await client.send(.messages(id), as: [Message].self),
+                   currentConversation == id {
                     bubbles = messages.map(Self.bubble)
                 }
             }

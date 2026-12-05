@@ -153,7 +153,15 @@ fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings)
             }
         }
     }
-    settings::save(&state.config_dir, &settings)?;
+    if let Err(error) = settings::save(&state.config_dir, &settings) {
+        // Rien n'est enregistré : les raccourcis actifs reviennent à ceux des réglages toujours en vigueur.
+        if shortcuts_changed {
+            if let Ok(restored) = register_shortcuts(&app, &previous) {
+                *state.shortcuts.lock().expect("verrou des raccourcis") = restored;
+            }
+        }
+        return Err(error);
+    }
     if settings.voice != previous.voice {
         configure_voice(&state, &settings);
     }

@@ -193,6 +193,30 @@ class GoogleIntegrationTest {
     }
 
     @Test
+    void uneReponseQuiNEstPasDuJsonDonneUneErreurGoogleClaire() {
+        connect();
+        google.htmlInsteadOfJson = true;
+
+        assertThatThrownBy(() -> tool("agenda", "list_events").call(new ToolInput(Map.of()), context))
+                .isInstanceOf(ToolException.class).hasMessageContaining("réponse illisible");
+    }
+
+    @Test
+    void unEnvoiDeMailAvecUneReponseIllisibleNInviteNiAReessayerNiARenvoyer() {
+        connect();
+        tool("mails", "propose_mail").call(new ToolInput(Map.of(
+                "to", List.of("tuteur@entreprise.fr"), "subject", "Planning", "body", "Je serai là lundi.")), context);
+        google.htmlInsteadOfJson = true;
+
+        var done = actions.approve(proposed.getFirst().id());
+
+        // Google a pu envoyer le mail avant que la réponse ne soit abîmée : « réessaie » le ferait partir deux fois.
+        assertThat(done.status()).isEqualTo(PendingAction.Status.FAILED);
+        assertThat(done.result()).contains("a peut-être eu lieu").doesNotContain("réessaie");
+        assertThat(google.requests()).filteredOn(r -> r.path().endsWith("/send")).hasSize(1);
+    }
+
+    @Test
     void unEnvoiNEstJamaisRejoueApresUneErreurDeGoogle() {
         connect();
         tool("agenda", "propose_event").call(new ToolInput(Map.of("title", "Révision", "start", "2026-10-21T18:00")),

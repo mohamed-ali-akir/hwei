@@ -64,10 +64,11 @@ impl Vad {
     fn frame(&mut self, frame: Vec<f32>) -> Option<Vec<f32>> {
         let energy = rms(&frame);
         let speech = energy > self.threshold();
-        if !speech {
-            // Le bruit de fond suit lentement le niveau des trames silencieuses.
-            self.noise_floor = self.noise_floor * 0.95 + energy * 0.05;
-        }
+        // Le bruit de fond suit vite le niveau des trames silencieuses, et très lentement celui des autres
+        // (moitié du chemin en 40 s environ) : sans cela, un bruit qui s'installe au-dessus du seuil serait
+        // pris pour une parole sans fin. Une phrase, bien plus courte, ne relève presque pas le seuil.
+        let rate = if speech { 0.0005 } else { 0.05 };
+        self.noise_floor += (energy - self.noise_floor) * rate;
 
         if !self.in_speech {
             self.speech_run = if speech { self.speech_run + 1 } else { 0 };
@@ -166,5 +167,14 @@ mod tests {
         // Ventilateur : bruit continu modéré, jamais pris pour de la parole une fois le seuil adapté.
         vad.push(&tone(300, 0.005));
         assert!(vad.push(&tone(300, 0.005)).is_empty());
+    }
+
+    #[test]
+    fn un_bruit_continu_au_dessus_du_seuil_finit_par_etre_ignore() {
+        let mut vad = Vad::default();
+        // Bruit qui s'installe au-dessus du seuil (ventilateur qui accélère, musique) : pris pour de la parole
+        // au début, il ne doit pas réveiller Whisper toutes les 15 s pour toujours.
+        vad.push(&tone(1000, 0.03));
+        assert!(vad.push(&tone(2000, 0.03)).is_empty());
     }
 }
