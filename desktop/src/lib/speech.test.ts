@@ -39,6 +39,40 @@ describe("createSpeaker", () => {
     vi.unstubAllGlobals();
   });
 
+  it("ne rouvre pas le micro quand la lecture précédente, interrompue, signale sa fin après coup", async () => {
+    class FakeUtterance {
+      lang = "";
+      voice: unknown = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(readonly text: string) {}
+    }
+    vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+    const spoken: FakeUtterance[] = [];
+    // Comme la WebView : cancel() interrompt la lecture en cours, dont l'erreur arrive plus tard (événement).
+    const synth = {
+      cancel: () => {
+        const current = spoken.at(-1);
+        setTimeout(() => current?.onerror?.(), 0);
+      },
+      getVoices: () => [],
+      speak: (u: FakeUtterance) => {
+        spoken.push(u);
+      },
+    } as unknown as SpeechSynthesis;
+    const states: boolean[] = [];
+    const speaker = createSpeaker((s) => states.push(s), synth);
+
+    const first = speaker.speak("Première réponse");
+    void speaker.speak("Deuxième réponse");
+    await first;
+
+    expect(states.at(-1)).toBe(true);
+    spoken[1].onend?.();
+    expect(states.at(-1)).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it("ne fait rien sans synthèse vocale disponible", async () => {
     const onSpeaking = vi.fn();
 

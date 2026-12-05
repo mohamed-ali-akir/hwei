@@ -105,21 +105,25 @@ impl<T: Transcriber> Listener<T> {
         events
     }
 
+    /// Début de l'appui. Un second appui sans relâchement (répétition de la touche) garde l'enregistrement en cours.
     pub fn start_push_to_talk(&mut self) {
-        if self.mode != Mode::Off {
+        if self.mode != Mode::Off && self.push_to_talk.is_none() {
             self.push_to_talk = Some(Vec::with_capacity(TARGET_RATE as usize * 5));
         }
     }
 
-    pub fn stop_push_to_talk(&mut self) -> Vec<VoiceEvent> {
+    /// Fin de l'appui. `emit` reçoit « transcription en cours » avant le travail de Whisper, qui peut durer
+    /// plusieurs secondes, puis le résultat.
+    pub fn stop_push_to_talk(&mut self, mut emit: impl FnMut(VoiceEvent)) {
         let Some(audio) = self.push_to_talk.take() else {
-            return Vec::new();
+            return;
         };
         self.vad.reset();
         if audio.len() < MIN_PTT_SAMPLES {
-            return vec![VoiceEvent::NotUnderstood];
+            emit(VoiceEvent::NotUnderstood);
+            return;
         }
-        let mut events = vec![VoiceEvent::Transcribing];
+        emit(VoiceEvent::Transcribing);
         match self.transcriber.transcribe(&audio) {
             Ok(text) => {
                 let text = clean_transcript(&text);
@@ -129,11 +133,10 @@ impl<T: Transcriber> Listener<T> {
                     Wake::Alone => String::new(),
                     Wake::None => text,
                 };
-                events.push(if command.is_empty() { VoiceEvent::NotUnderstood } else { VoiceEvent::Command(command) });
+                emit(if command.is_empty() { VoiceEvent::NotUnderstood } else { VoiceEvent::Command(command) });
             }
-            Err(error) => events.push(VoiceEvent::Error(error)),
+            Err(error) => emit(VoiceEvent::Error(error)),
         }
-        events
     }
 }
 
@@ -195,7 +198,9 @@ fn collapse_repetitions(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::voice::vad::FRAME;
+    use std::cell::RefCell;
     use std::collections::VecDeque;
+    use std::rc::Rc;
 
     struct Scripted(VecDeque<&'static str>);
 
@@ -207,6 +212,12 @@ mod tests {
 
     fn listener(lines: &[&'static str], mode: Mode) -> Listener<Scripted> {
         Listener::new(Scripted(lines.iter().copied().collect()), mode)
+    }
+
+    fn stop<T: Transcriber>(l: &mut Listener<T>) -> Vec<VoiceEvent> {
+        let mut events = Vec::new();
+        l.stop_push_to_talk(|event| events.push(event));
+        events
     }
 
     fn speech() -> Vec<f32> {
@@ -270,7 +281,7 @@ mod tests {
         l.on_audio(&speech(), Instant::now());
 
         assert_eq!(
-            l.stop_push_to_talk(),
+            stop(&mut l),
             vec![VoiceEvent::Transcribing, VoiceEvent::Command("Ouvre mon projet StagePilot".into())]
         );
     }
@@ -280,11 +291,47 @@ mod tests {
         let mut l = listener(&["Hey Hwei"], Mode::PushToTalk);
         l.start_push_to_talk();
         l.on_audio(&[0.1; 100], Instant::now());
-        assert_eq!(l.stop_push_to_talk(), vec![VoiceEvent::NotUnderstood]);
+        assert_eq!(stop(&mut l), vec![VoiceEvent::NotUnderstood]);
 
         l.start_push_to_talk();
         l.on_audio(&speech(), Instant::now());
-        assert_eq!(l.stop_push_to_talk(), vec![VoiceEvent::Transcribing, VoiceEvent::NotUnderstood]);
+        assert_eq!(stop(&mut l), vec![VoiceEvent::Transcribing, VoiceEvent::NotUnderstood]);
+    }
+
+    /// Vérifie, au moment où Whisper est appelé, que l'interface a déjà été prévenue.
+    struct Witness(Rc<RefCell<Vec<VoiceEvent>>>);
+
+    impl Transcriber for Witness {
+        fn transcribe(&mut self, _audio: &[f32]) -> Result<String, String> {
+            assert_eq!(*self.0.borrow(), vec![VoiceEvent::Transcribing], "annoncée avant le travail de Whisper");
+            Ok("Ouvre mon projet".into())
+        }
+    }
+
+    #[test]
+    fn la_transcription_est_annoncee_avant_que_whisper_ne_travaille() {
+        let emitted = Rc::new(RefCell::new(Vec::new()));
+        let mut l = Listener::new(Witness(Rc::clone(&emitted)), Mode::PushToTalk);
+        l.start_push_to_talk();
+        l.on_audio(&speech(), Instant::now());
+
+        l.stop_push_to_talk(|event| emitted.borrow_mut().push(event));
+
+        assert_eq!(*emitted.borrow(), vec![VoiceEvent::Transcribing, VoiceEvent::Command("Ouvre mon projet".into())]);
+    }
+
+    #[test]
+    fn un_second_appui_sans_relachement_garde_ce_qui_a_ete_dit() {
+        let mut l = listener(&["Ouvre mon projet StagePilot"], Mode::PushToTalk);
+        l.start_push_to_talk();
+        l.on_audio(&speech(), Instant::now());
+
+        l.start_push_to_talk(); // répétition de la touche maintenue
+
+        assert_eq!(
+            stop(&mut l),
+            vec![VoiceEvent::Transcribing, VoiceEvent::Command("Ouvre mon projet StagePilot".into())]
+        );
     }
 
     #[test]

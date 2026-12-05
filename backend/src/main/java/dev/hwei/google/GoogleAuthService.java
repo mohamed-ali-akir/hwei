@@ -109,8 +109,10 @@ public class GoogleAuthService {
                 .toUriString();
     }
 
-    /** Échange le code reçu sur la page de retour contre des jetons, puis enregistre le compte. */
-    @Transactional
+    /**
+     * Échange le code reçu sur la page de retour contre des jetons, puis enregistre le compte. Sans transaction
+     * englobante : l'appel à Google ne garde pas une connexion à la base ouverte, l'enregistrement a la sienne.
+     */
     public Status completeAuthorization(String code, String state) {
         requireConfigured();
         PendingAuthorization authorization = state == null ? null : pending.remove(state);
@@ -165,7 +167,7 @@ public class GoogleAuthService {
         });
     }
 
-    @Transactional
+    /** Révoque le jeton chez Google puis supprime le compte ; l'appel réseau se fait hors transaction. */
     public void disconnect() {
         accounts.findById(GoogleAccount.SINGLETON_ID).ifPresent(account -> {
             try {

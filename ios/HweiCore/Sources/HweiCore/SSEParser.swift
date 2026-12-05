@@ -10,7 +10,8 @@ public struct SSEMessage: Equatable, Sendable {
     }
 }
 
-/// Lecteur Server-Sent Events alimenté ligne par ligne (`URLSession.bytes(for:).lines`).
+/// Lecteur Server-Sent Events alimenté ligne par ligne, lignes vides comprises : `HweiClient` découpe les octets
+/// lui-même, car `URLSession.AsyncBytes.lines` saute les lignes vides qui terminent un événement.
 /// Gère les lignes `data:` multiples, les commentaires de maintien (`: ping`) et un dernier
 /// événement non suivi d'une ligne vide.
 public struct SSEParser: Sendable {

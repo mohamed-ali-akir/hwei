@@ -26,7 +26,8 @@ final class Speaker {
         synthesizer.stopSpeaking(at: .immediate)
     }
 
-    /// Sans Markdown, liens ni identifiants techniques (même règles que l'appli PC).
+    /// Sans Markdown, liens ni identifiants techniques. L'appli PC (`speech.ts`) retire en plus les blocs de code
+    /// et les émojis.
     static func speakable(_ text: String) -> String {
         var result = text
         let replacements: [(String, String)] = [

@@ -318,9 +318,22 @@ mod tests {
         assert_eq!(response.body, "{\"detail\":\"deja\"}\n");
     }
 
+    /// Variables d'environnement posées le temps d'un test et retirées à la fin, même s'il échoue en cours de
+    /// route : elles sont communes à tout le processus de test.
+    struct EnvGuard(&'static [&'static str]);
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            for name in self.0 {
+                std::env::remove_var(name);
+            }
+        }
+    }
+
     #[test]
     fn un_proxy_de_l_environnement_ne_voit_jamais_passer_le_jeton() {
         // Proxy injoignable : si la requête passait par lui, elle échouerait.
+        let _proxy = EnvGuard(&["ALL_PROXY", "HTTP_PROXY"]);
         std::env::set_var("ALL_PROXY", "http://127.0.0.1:9");
         std::env::set_var("HTTP_PROXY", "http://127.0.0.1:9");
         let (backend, server) =
@@ -329,8 +342,6 @@ mod tests {
 
         let response = request(&prepared, "jeton-secret");
 
-        std::env::remove_var("ALL_PROXY");
-        std::env::remove_var("HTTP_PROXY");
         assert_eq!(response.unwrap().status, 204);
         assert!(server.join().unwrap().starts_with("DELETE /api/v1/tasks/1 "));
     }

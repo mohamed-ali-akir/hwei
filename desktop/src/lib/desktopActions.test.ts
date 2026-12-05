@@ -68,6 +68,56 @@ describe("DesktopActionRunner", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
+  it("renvoie le compte rendu perdu au rattrapage, sans relancer l'action", async () => {
+    const report = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({});
+    const api = fakeApi(report);
+    const execute = vi.fn().mockResolvedValue("Projet ouvert");
+    const onDone = vi.fn();
+    const runner = new DesktopActionRunner(api, execute, onDone);
+
+    await expect(runner.handle(action())).rejects.toThrow("Failed to fetch");
+    vi.mocked(api.desktopApprovedActions).mockResolvedValue([action()]);
+    await runner.catchUp();
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenLastCalledWith("a1", true, "Projet ouvert");
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("n'envoie pas un second compte rendu tant que le premier est en route", async () => {
+    let answer: (value: unknown) => void = () => {};
+    const report = vi.fn().mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const api = fakeApi(report);
+    const onDone = vi.fn();
+    const runner = new DesktopActionRunner(api, vi.fn().mockResolvedValue("ok"), onDone);
+
+    const first = runner.handle(action());
+    await vi.waitFor(() => expect(report).toHaveBeenCalledTimes(1));
+    // L'événement revient (ou le rattrapage passe) pendant que le compte rendu est en route.
+    const second = runner.handle(action());
+    answer({});
+    await Promise.all([first, second]);
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("un compte rendu en échec n'empêche pas le rattrapage des actions suivantes", async () => {
+    const report = vi.fn().mockImplementation((id: string) =>
+      id === "a1" ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve({}),
+    );
+    const api = fakeApi(report);
+    vi.mocked(api.desktopApprovedActions).mockResolvedValue([action({ id: "a1" }), action({ id: "a2" })]);
+    const execute = vi.fn().mockResolvedValue("ok");
+    const runner = new DesktopActionRunner(api, execute);
+
+    await expect(runner.catchUp()).rejects.toThrow("Failed to fetch");
+
+    expect(execute).toHaveBeenCalledWith("a2");
+    expect(report).toHaveBeenCalledWith("a2", true, "ok");
+  });
+
   it("ne relance pas une action déjà traitée si son événement revient", async () => {
     const execute = vi.fn().mockResolvedValue("ok");
     const runner = new DesktopActionRunner(fakeApi(), execute);

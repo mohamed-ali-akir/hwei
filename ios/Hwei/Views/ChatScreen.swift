@@ -97,7 +97,10 @@ struct ChatScreen: View {
     }
 
     private func sendTyped() {
-        let text = input
+        // La touche Envoyer du clavier n'est pas désactivée comme le bouton : pendant une réponse, le texte reste
+        // dans le champ au lieu d'être effacé puis ignoré par le modèle.
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !model.sending else { return }
         input = ""
         Task { await model.send(text) }
     }

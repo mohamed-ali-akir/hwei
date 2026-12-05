@@ -560,12 +560,17 @@ textarea.code {
 }
 
 @media (max-width: 720px) {
+  /* Fenêtre étroite (elle descend à 560 px) : la liste des discussions passe au-dessus, réduite, au lieu de
+     disparaître avec le bouton « Nouvelle discussion » et la suppression. */
   .chat {
     grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .conversations {
-    display: none;
+    max-height: 132px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
   }
 
   .briefing-grid,
