@@ -20,7 +20,7 @@ final class SpeechInput {
     @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     /// Numéro de l'écoute en cours, changé à chaque arrêt : les rappels d'une écoute terminée sont ignorés.
-    @ObservationIgnored private var session = 0
+    @ObservationIgnored private var generation = 0
 
     func start() async {
         guard state != .listening else { return }
@@ -56,10 +56,10 @@ final class SpeechInput {
 
             // Le rappel arrive plus tard sur le fil principal : celui d'une écoute annulée (arrêt puis reprise
             // rapide) ne doit ni écraser le texte ni couper la nouvelle écoute.
-            let current = session
+            let current = generation
             task = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 Task { @MainActor in
-                    guard let self, self.session == current else { return }
+                    guard let self, self.generation == current else { return }
                     if let result {
                         self.transcript = result.bestTranscription.formattedString
                     }
@@ -83,7 +83,7 @@ final class SpeechInput {
     }
 
     private func teardown() {
-        session += 1
+        generation += 1
         if engine.isRunning {
             engine.stop()
         }
