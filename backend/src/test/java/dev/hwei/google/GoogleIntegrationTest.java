@@ -193,6 +193,15 @@ class GoogleIntegrationTest {
     }
 
     @Test
+    void uneReponseQuiNEstPasDuJsonDonneUneErreurGoogleClaire() {
+        connect();
+        google.htmlInsteadOfJson = true;
+
+        assertThatThrownBy(() -> tool("agenda", "list_events").call(new ToolInput(Map.of()), context))
+                .isInstanceOf(ToolException.class).hasMessageContaining("réponse illisible");
+    }
+
+    @Test
     void unEnvoiNEstJamaisRejoueApresUneErreurDeGoogle() {
         connect();
         tool("agenda", "propose_event").call(new ToolInput(Map.of("title", "Révision", "start", "2026-10-21T18:00")),

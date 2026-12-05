@@ -46,6 +46,8 @@ public final class FakeGoogleServer implements AutoCloseable {
     public volatile int unauthorizedResponsesLeft;
     /** Nombre de réponses 503 à renvoyer sur l'API (erreur passagère de Google). */
     public volatile int unavailableResponsesLeft;
+    /** L'API répond 200 avec une page HTML (portail captif, proxy, panne de Google) au lieu de JSON. */
+    public volatile boolean htmlInsteadOfJson;
     public volatile String eventsJson = "{\"items\":[]}";
     public final Map<String, String> messages = new LinkedHashMap<>();
     /** L'adresse des lots répond 400, comme Google devant un lot qu'il ne comprend pas. */
@@ -76,6 +78,7 @@ public final class FakeGoogleServer implements AutoCloseable {
         refreshRevoked = false;
         unauthorizedResponsesLeft = 0;
         unavailableResponsesLeft = 0;
+        htmlInsteadOfJson = false;
         eventsJson = "{\"items\":[]}";
         messages.clear();
         batchRejected = false;
@@ -128,6 +131,10 @@ public final class FakeGoogleServer implements AutoCloseable {
         if (unavailableResponsesLeft > 0) {
             unavailableResponsesLeft--;
             respond(exchange, 503, "{\"error\":{\"code\":503}}");
+            return;
+        }
+        if (htmlInsteadOfJson) {
+            respond(exchange, 200, "text/html; charset=UTF-8", "<html><body>Service momentanément indisponible</body></html>");
             return;
         }
         if (unauthorizedResponsesLeft > 0) {
@@ -224,8 +231,12 @@ public final class FakeGoogleServer implements AutoCloseable {
     }
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {
+        respond(exchange, status, "application/json", body);
+    }
+
+    private static void respond(HttpExchange exchange, int status, String contentType, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.getResponseHeaders().add("Content-Type", contentType);
         exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
         if (bytes.length > 0) {
             exchange.getResponseBody().write(bytes);
