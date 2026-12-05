@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -139,7 +140,16 @@ public class GoogleApi {
         }
     }
 
+    /** Un corps qui n'est pas du JSON (page HTML d'un proxy, réponse tronquée) devient une erreur Google lisible. */
     private JsonNode parse(String body) {
-        return body == null || body.isBlank() ? json.createObjectNode() : json.readTree(body);
+        if (body == null || body.isBlank()) {
+            return json.createObjectNode();
+        }
+        try {
+            return json.readTree(body);
+        } catch (JacksonException e) {
+            log.warn("Réponse Google illisible : {}", Logs.body(body));
+            throw new GoogleApiException("Google a renvoyé une réponse illisible, réessaie dans un instant", 0);
+        }
     }
 }
