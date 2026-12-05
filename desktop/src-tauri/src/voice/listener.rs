@@ -105,21 +105,25 @@ impl<T: Transcriber> Listener<T> {
         events
     }
 
+    /// Début de l'appui. Un second appui sans relâchement (répétition de la touche) garde l'enregistrement en cours.
     pub fn start_push_to_talk(&mut self) {
-        if self.mode != Mode::Off {
+        if self.mode != Mode::Off && self.push_to_talk.is_none() {
             self.push_to_talk = Some(Vec::with_capacity(TARGET_RATE as usize * 5));
         }
     }
 
-    pub fn stop_push_to_talk(&mut self) -> Vec<VoiceEvent> {
+    /// Fin de l'appui. `emit` reçoit « transcription en cours » avant le travail de Whisper, qui peut durer
+    /// plusieurs secondes, puis le résultat.
+    pub fn stop_push_to_talk(&mut self, mut emit: impl FnMut(VoiceEvent)) {
         let Some(audio) = self.push_to_talk.take() else {
-            return Vec::new();
+            return;
         };
         self.vad.reset();
         if audio.len() < MIN_PTT_SAMPLES {
-            return vec![VoiceEvent::NotUnderstood];
+            emit(VoiceEvent::NotUnderstood);
+            return;
         }
-        let mut events = vec![VoiceEvent::Transcribing];
+        emit(VoiceEvent::Transcribing);
         match self.transcriber.transcribe(&audio) {
             Ok(text) => {
                 let text = clean_transcript(&text);
@@ -129,11 +133,10 @@ impl<T: Transcriber> Listener<T> {
                     Wake::Alone => String::new(),
                     Wake::None => text,
                 };
-                events.push(if command.is_empty() { VoiceEvent::NotUnderstood } else { VoiceEvent::Command(command) });
+                emit(if command.is_empty() { VoiceEvent::NotUnderstood } else { VoiceEvent::Command(command) });
             }
-            Err(error) => events.push(VoiceEvent::Error(error)),
+            Err(error) => emit(VoiceEvent::Error(error)),
         }
-        events
     }
 }
 

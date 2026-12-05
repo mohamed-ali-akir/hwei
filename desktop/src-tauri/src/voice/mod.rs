@@ -108,7 +108,7 @@ fn run(commands: Receiver<Command>, on_event: impl Fn(VoiceEvent)) {
                         a.listener.start_push_to_talk();
                     } else {
                         drain(a, &on_event);
-                        a.listener.stop_push_to_talk().into_iter().for_each(&on_event);
+                        a.listener.stop_push_to_talk(&on_event);
                     }
                 }
             }
