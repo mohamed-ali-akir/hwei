@@ -1,12 +1,12 @@
 name: iOS
 
-# Ne tourne que si l'appli iPhone change : les minutes macOS sont décomptées 10 fois sur un dépôt privé.
+# Se déclenche sur toutes les PR : le job « core » est un check exigé par la protection de main,
+# il doit donc toujours rendre un résultat. Le job macOS ne tourne que si l'appli iPhone change
+# (minutes macOS décomptées 10 fois sur un dépôt privé). Un lancement manuel lance tout.
 on:
   push:
     branches: [main]
-    paths: ["ios/**", ".github/workflows/ios.yml"]
   pull_request:
-    paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +17,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Fichiers iOS modifiés ?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.diff.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Les SHA passent par env: et sont vérifiés avant usage, jamais interpolés dans le script.
+      # Dans le doute (lancement manuel, historique introuvable), on lance tout.
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          sha='^[0-9a-f]{40}$'
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            ios=true
+          elif ! [[ "$BASE" =~ $sha && "$HEAD" =~ $sha ]] || [[ "$BASE" =~ ^0+$ ]]; then
+            echo "Base ou tête inconnue : tout est lancé."
+            ios=true
+          elif changed=$(git diff --name-only "$BASE...$HEAD"); then
+            printf '%s\n' "$changed"
+            if grep -qE '^(ios/|\.github/workflows/ios\.yml$)' <<< "$changed"; then ios=true; else ios=false; fi
+          else
+            echo "Historique introuvable : tout est lancé."
+            ios=true
+          fi
+          echo "ios=$ios" | tee -a "$GITHUB_OUTPUT"
+
   core:
     name: HweiCore (tests sur Linux)
     runs-on: ubuntu-latest
@@ -33,7 +67,8 @@ jobs:
   app:
     name: Appli iPhone (IPA non signée pour SideStore)
     runs-on: macos-15
-    needs: core
+    needs: [changes, core]
+    if: needs.changes.outputs.ios == 'true'
     timeout-minutes: 30
     defaults:
       run:
