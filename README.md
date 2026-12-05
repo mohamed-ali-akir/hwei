@@ -77,7 +77,13 @@ Au bout d'une minute environ, l'API répond sur `http://127.0.0.1:8080`, et seul
 | ☀️ Brief du matin | `GET /api/v1/briefing` réunit agenda, tâches et mails non lus ; `?summary=true` ajoute le résumé |
 | 💬 Discussion | « qu'est-ce que j'ai demain ? », « mes mails non lus », et les commandes traitées sans IA : « ajoute la tâche … », « rappelle-moi demain à 9h de … », « retiens que … » |
 
-**L'IA** : si [Ollama](https://ollama.com) tourne sur ta machine avec le modèle `qwen3.5:4b`, la démo l'utilise : le vrai agent répond et propose des actions à confirmer. Pour qu'un conteneur l'atteigne, lance Ollama avec `OLLAMA_HOST=0.0.0.0`. Sinon, les réponses sont **simulées** à partir de mots-clés, et le signalent. Autre adresse : `HWEI_DEMO_OLLAMA_URL=http://… docker compose -f docker-compose.demo.yml up`.
+**L'IA** : si [Ollama](https://ollama.com) tourne sur ta machine avec le modèle `qwen3.5:4b`, la démo l'utilise : le vrai agent répond et propose des actions à confirmer. Sinon, les réponses sont **simulées** à partir de mots-clés, et le signalent. Autre adresse : `HWEI_DEMO_OLLAMA_URL=http://… docker compose -f docker-compose.demo.yml up`.
+
+Pour que le conteneur atteigne Ollama :
+
+- **Docker Desktop (Windows, macOS)** : en général rien à faire, Ollama reste sur `127.0.0.1`.
+- **Linux** : fais écouter Ollama sur l'IP du pont Docker, pas sur toutes les interfaces. Cherche-la avec `ip -4 addr show docker0` (souvent `172.17.0.1`), puis lance `OLLAMA_HOST=172.17.0.1:11434 ollama serve`, après Docker, pour que l'interface existe. Ollama reste invisible du réseau local. Si un pare-feu filtre le trafic des conteneurs vers la machine (ufw par exemple), autorise seulement les réseaux Docker : `sudo ufw allow from 172.16.0.0/12 to any port 11434 proto tcp`.
+- ⚠️ **N'utilise pas `OLLAMA_HOST=0.0.0.0`** sans pare-feu : Ollama n'a **aucune authentification**. Tout appareil du même réseau (wifi d'école, de résidence, de café…) pourrait alors s'en servir, télécharger ou supprimer des modèles et occuper ta machine. Si tu n'as pas le choix, bloque le port pour tout le reste : ajoute la règle `allow` ci-dessus, puis `sudo ufw deny 11434/tcp`. L'ordre compte : ufw applique la première règle qui correspond.
 
 **Ce que la démo ne peut pas faire** (profil Spring `demo`, voir `backend/src/main/java/dev/hwei/demo`) :
 

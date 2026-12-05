@@ -38,7 +38,8 @@ services:
       HWEI_BIND_ADDRESS: 0.0.0.0
       HWEI_API_DOCS: "true"
       HWEI_AI_PROVIDER: ollama
-      # Ollama de la machine hôte, s'il tourne (OLLAMA_HOST=0.0.0.0 pour qu'un conteneur l'atteigne).
+      # Ollama de la machine hôte, s'il tourne. Sous Linux, le faire écouter sur l'IP du pont Docker
+      # (OLLAMA_HOST=172.17.0.1:11434), jamais sur 0.0.0.0 sans pare-feu : il n'a aucune authentification. Voir le README.
       HWEI_OLLAMA_URL: ${HWEI_DEMO_OLLAMA_URL:-http://host.docker.internal:11434}
       HWEI_OLLAMA_MODEL: ${HWEI_OLLAMA_MODEL:-qwen3.5:4b}
       HWEI_DEMO_RESET_INTERVAL: PT1H
