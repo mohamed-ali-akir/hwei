@@ -11,9 +11,12 @@ export type Executor = (actionId: string) => Promise<string>;
  * Exécute sur ce PC les actions confirmées par l'utilisateur, puis en rend compte au backend.
  * Une action n'est jamais lancée deux fois par cette fenêtre, même si son événement revient pendant
  * le compte rendu ; si une autre fenêtre l'a déjà traitée, le backend répond 409 et on l'ignore.
+ * Un compte rendu qui n'a pas pu partir (réseau coupé) est gardé et renvoyé au prochain rattrapage :
+ * sans cela, l'action resterait « confirmée » chez le backend et serait relancée au redémarrage.
  */
 export class DesktopActionRunner {
   private readonly started = new Set<string>();
+  private readonly unreported = new Map<string, { success: boolean; detail: string }>();
 
   constructor(
     private readonly api: HweiApi,
@@ -22,7 +25,14 @@ export class DesktopActionRunner {
   ) {}
 
   async handle(action: PendingAction): Promise<void> {
-    if (action.executor !== "DESKTOP" || action.status !== "APPROVED" || this.started.has(action.id)) {
+    if (action.executor !== "DESKTOP" || action.status !== "APPROVED") {
+      return;
+    }
+    const outcome = this.unreported.get(action.id);
+    if (outcome) {
+      return this.report(action, outcome.success, outcome.detail);
+    }
+    if (this.started.has(action.id)) {
       return;
     }
     this.started.add(action.id);
@@ -34,14 +44,22 @@ export class DesktopActionRunner {
       success = false;
       detail = typeof error === "string" ? error : error instanceof Error ? error.message : "Échec de l'action";
     }
+    this.unreported.set(action.id, { success, detail });
+    return this.report(action, success, detail);
+  }
+
+  private async report(action: PendingAction, success: boolean, detail: string): Promise<void> {
     try {
       await this.api.reportResult(action.id, success, detail);
-      this.onDone?.(action, success, detail);
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 409)) {
-        throw error;
+        throw error; // gardé dans unreported : renvoyé au prochain rattrapage
       }
+      this.unreported.delete(action.id);
+      return;
     }
+    this.unreported.delete(action.id);
+    this.onDone?.(action, success, detail);
   }
 
   /** Rattrape les actions confirmées pendant que l'appli était fermée ou déconnectée. */
