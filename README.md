@@ -46,6 +46,15 @@ Détails et schémas : [docs/architecture.md](docs/architecture.md) · Décision
 | Intégrations | Google Agenda et Gmail (OAuth 2.0, PKCE, jeton chiffré AES-256-GCM) |
 | Qualité | tests JUnit (PostgreSQL embarqué), Vitest, tests Rust (+ 1 scénario vocal réel), tests Swift sur Linux, Clippy, GitHub Actions, Dependabot |
 
+## Télécharger
+
+L'installeur Windows et le jar du backend sont joints à chaque [release](https://github.com/mohamed-ali-akir/hwei/releases) avec leurs empreintes SHA-256 (`SHA256SUMS-*.txt`).
+
+1. Télécharge `Hwei_<version>_x64-setup.exe` (ou le `.msi`) depuis la dernière release.
+2. Vérifie l'empreinte : `Get-FileHash .\Hwei_<version>_x64-setup.exe -Algorithm SHA256` doit donner la valeur du fichier `SHA256SUMS-windows.txt`.
+3. Lance l'installeur. **Il n'est pas signé** (pas de certificat de signature de code) : Windows SmartScreen affiche « Windows a protégé votre ordinateur ». Clique sur « Informations complémentaires », puis « Exécuter quand même », seulement si l'empreinte correspond.
+4. L'appli a besoin du backend (voir « Démarrer » ci-dessous) : `hwei-backend-<version>.jar` se lance avec `java -jar` (JDK 25) et une base PostgreSQL.
+
 ## Démo locale en une commande
 
 Pour voir Hwei sans rien configurer, sans compte Google et sans clé d'API. Il suffit de Docker :
