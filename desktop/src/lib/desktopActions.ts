@@ -13,10 +13,12 @@ export type Executor = (actionId: string) => Promise<string>;
  * le compte rendu ; si une autre fenêtre l'a déjà traitée, le backend répond 409 et on l'ignore.
  * Un compte rendu qui n'a pas pu partir (réseau coupé) est gardé et renvoyé au prochain rattrapage :
  * sans cela, l'action resterait « confirmée » chez le backend et serait relancée au redémarrage.
+ * Un seul compte rendu part à la fois pour une action : un second appel attend celui en cours.
  */
 export class DesktopActionRunner {
   private readonly started = new Set<string>();
   private readonly unreported = new Map<string, { success: boolean; detail: string }>();
+  private readonly reporting = new Map<string, Promise<void>>();
 
   constructor(
     private readonly api: HweiApi,
@@ -48,7 +50,17 @@ export class DesktopActionRunner {
     return this.report(action, success, detail);
   }
 
-  private async report(action: PendingAction, success: boolean, detail: string): Promise<void> {
+  private report(action: PendingAction, success: boolean, detail: string): Promise<void> {
+    const inFlight = this.reporting.get(action.id);
+    if (inFlight) {
+      return inFlight;
+    }
+    const sending = this.sendReport(action, success, detail).finally(() => this.reporting.delete(action.id));
+    this.reporting.set(action.id, sending);
+    return sending;
+  }
+
+  private async sendReport(action: PendingAction, success: boolean, detail: string): Promise<void> {
     try {
       await this.api.reportResult(action.id, success, detail);
     } catch (error) {
@@ -62,10 +74,21 @@ export class DesktopActionRunner {
     this.onDone?.(action, success, detail);
   }
 
-  /** Rattrape les actions confirmées pendant que l'appli était fermée ou déconnectée. */
+  /**
+   * Rattrape les actions confirmées pendant que l'appli était fermée ou déconnectée. Un compte rendu en échec
+   * n'arrête pas le rattrapage des suivantes ; la première erreur est relevée une fois toutes traitées.
+   */
   async catchUp(): Promise<void> {
+    const errors: unknown[] = [];
     for (const action of await this.api.desktopApprovedActions()) {
-      await this.handle(action);
+      try {
+        await this.handle(action);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length > 0) {
+      throw errors[0];
     }
   }
 }
