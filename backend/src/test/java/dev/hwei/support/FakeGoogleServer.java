@@ -206,12 +206,23 @@ public final class FakeGoogleServer implements AutoCloseable {
             respond(exchange, 400, "{\"error\":{\"code\":400}}");
             return;
         }
-        Matcher get = Pattern.compile("(?m)^GET /gmail/v1/users/me/messages/([A-Za-z0-9_-]+)\\?\\S* HTTP/1\\.1\\r?$")
-                .matcher(body);
+        // Comme Google : les parties sont découpées sur la limite annoncée dans l'en-tête, pas devinées.
+        String delimiter = "--" + boundary.group(1);
+        String closing = delimiter + "--";
+        if (!body.startsWith(delimiter + "\r\n") || !body.stripTrailing().endsWith(closing)) {
+            respond(exchange, 400, "{\"error\":{\"code\":400}}");
+            return;
+        }
+        String[] parts = body.substring(0, body.lastIndexOf(closing)).split(Pattern.quote(delimiter + "\r\n"));
+        Pattern get = Pattern.compile("(?m)^GET /gmail/v1/users/me/messages/([A-Za-z0-9_-]+)\\?\\S* HTTP/1\\.1\\r?$");
         var response = new StringBuilder();
         int index = 0;
-        while (get.find()) {
-            String id = get.group(1);
+        for (String part : parts) {
+            Matcher request = get.matcher(part);
+            if (!request.find()) {
+                continue;
+            }
+            String id = request.group(1);
             String message = messages.get(id);
             String status = throttledInBatch.contains(id) ? "429 Too Many Requests"
                     : message == null ? "404 Not Found" : "200 OK";
