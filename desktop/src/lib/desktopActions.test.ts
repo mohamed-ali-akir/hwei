@@ -68,6 +68,23 @@ describe("DesktopActionRunner", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
+  it("renvoie le compte rendu perdu au rattrapage, sans relancer l'action", async () => {
+    const report = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({});
+    const api = fakeApi(report);
+    const execute = vi.fn().mockResolvedValue("Projet ouvert");
+    const onDone = vi.fn();
+    const runner = new DesktopActionRunner(api, execute, onDone);
+
+    await expect(runner.handle(action())).rejects.toThrow("Failed to fetch");
+    vi.mocked(api.desktopApprovedActions).mockResolvedValue([action()]);
+    await runner.catchUp();
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenLastCalledWith("a1", true, "Projet ouvert");
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
   it("ne relance pas une action déjà traitée si son événement revient", async () => {
     const execute = vi.fn().mockResolvedValue("ok");
     const runner = new DesktopActionRunner(fakeApi(), execute);
