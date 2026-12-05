@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -22,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  * puis la requête est rejouée une seule fois.
  */
 @Component
+@Profile("!demo")
 public class GoogleApi {
 
     private static final Logger log = LoggerFactory.getLogger(GoogleApi.class);

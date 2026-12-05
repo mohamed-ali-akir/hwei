@@ -31,7 +31,7 @@ class MailSpecialist {
 
     @Bean
     @Order(30)
-    Specialist mailAgent(GmailClient gmail, ActionService actions, GoogleAuthService google) {
+    Specialist mailAgent(GmailClient gmail, ActionService actions, GoogleConnection google) {
         return new Agent(gmail, actions, google);
     }
 
@@ -73,9 +73,9 @@ class MailSpecialist {
 
         private final GmailClient gmail;
         private final ActionService actions;
-        private final GoogleAuthService google;
+        private final GoogleConnection google;
 
-        Agent(GmailClient gmail, ActionService actions, GoogleAuthService google) {
+        Agent(GmailClient gmail, ActionService actions, GoogleConnection google) {
             this.gmail = gmail;
             this.actions = actions;
             this.google = google;

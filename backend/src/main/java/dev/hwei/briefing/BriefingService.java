@@ -9,7 +9,7 @@ import dev.hwei.common.UserFacingException;
 import dev.hwei.config.HweiProperties;
 import dev.hwei.google.CalendarClient;
 import dev.hwei.google.GmailClient;
-import dev.hwei.google.GoogleAuthService;
+import dev.hwei.google.GoogleConnection;
 import dev.hwei.task.TaskService;
 import dev.hwei.task.TaskService.TaskView;
 import java.time.Clock;
@@ -35,12 +35,12 @@ public class BriefingService {
     private final TaskService tasks;
     private final CalendarClient calendar;
     private final GmailClient gmail;
-    private final GoogleAuthService google;
+    private final GoogleConnection google;
     private final AgentRunner runner;
     private final HweiProperties properties;
     private final Clock clock;
 
-    BriefingService(TaskService tasks, CalendarClient calendar, GmailClient gmail, GoogleAuthService google,
+    BriefingService(TaskService tasks, CalendarClient calendar, GmailClient gmail, GoogleConnection google,
                     AgentRunner runner, HweiProperties properties, Clock clock) {
         this.tasks = tasks;
         this.calendar = calendar;
