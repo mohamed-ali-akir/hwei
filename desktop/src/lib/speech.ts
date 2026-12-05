@@ -23,6 +23,9 @@ export interface Speaker {
  *                   pour couper le micro pendant la lecture
  */
 export function createSpeaker(onSpeaking: (speaking: boolean) => void, synth: SpeechSynthesis | undefined = globalThis.speechSynthesis): Speaker {
+  // Lecture en cours : une lecture interrompue par cancel() signale sa fin plus tard (événement « interrupted »),
+  // alors que la suivante a déjà commencé. Seule la lecture en cours peut rouvrir le micro.
+  let current: SpeechSynthesisUtterance | null = null;
   return {
     speak(text: string) {
       const clean = speakableText(text);
@@ -38,16 +41,21 @@ export function createSpeaker(onSpeaking: (speaking: boolean) => void, synth: Sp
           utterance.voice = voice;
         }
         const done = () => {
-          onSpeaking(false);
+          if (current === utterance) {
+            current = null;
+            onSpeaking(false);
+          }
           resolve();
         };
         utterance.onend = done;
         utterance.onerror = done;
+        current = utterance;
         onSpeaking(true);
         synth.speak(utterance);
       });
     },
     cancel() {
+      current = null;
       synth?.cancel();
       onSpeaking(false);
     },
