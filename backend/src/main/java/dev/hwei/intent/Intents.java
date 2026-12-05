@@ -169,6 +169,9 @@ class Intents {
         };
     }
 
+    /** Nombre de tâches listées au plus par la réponse rapide. */
+    static final int SHOWN_TASKS = 15;
+
     /** « Mes tâches », « Qu'est-ce que j'ai à faire ? » (sans précision de date, sinon c'est pour l'IA). */
     @Bean
     @Order(30)
@@ -180,7 +183,10 @@ class Intents {
             if (!pattern.matcher(normalized).find() || normalized.split("\\s+").length > 6) {
                 return Optional.empty();
             }
-            List<TaskView> open = tasks.list(TaskService.Filter.OPEN, 15);
+            // Une de plus que ce qui est affiché : on sait s'il en reste d'autres sans tout compter.
+            List<TaskView> fetched = tasks.list(TaskService.Filter.OPEN, SHOWN_TASKS + 1);
+            boolean more = fetched.size() > SHOWN_TASKS;
+            List<TaskView> open = more ? fetched.subList(0, SHOWN_TASKS) : fetched;
             if (open.isEmpty()) {
                 return Optional.of(new Reply("Rien à faire pour l'instant. 🎉", RoutingAssistant.AGENT));
             }
@@ -195,8 +201,9 @@ class Intents {
                 }
                 return line;
             }).collect(Collectors.joining("\n"));
-            return Optional.of(new Reply("Tu as " + open.size() + " tâche" + (open.size() > 1 ? "s" : "") + " :\n" + list,
-                    RoutingAssistant.AGENT));
+            String intro = more ? "Tu as plus de " + SHOWN_TASKS + " tâches, voici les " + SHOWN_TASKS + " premières :"
+                    : "Tu as " + open.size() + " tâche" + (open.size() > 1 ? "s" : "") + " :";
+            return Optional.of(new Reply(intro + "\n" + list, RoutingAssistant.AGENT));
         };
     }
 

@@ -373,6 +373,34 @@ describe("ChatView", () => {
     expect(container.textContent).not.toContain("Envoyer un mail à Léa");
   });
 
+  it("range les messages par date réelle, quel que soit le nombre de décimales des secondes", async () => {
+    // Le backend écrit « 08:00:00Z » quand les millisecondes sont nulles, « 08:00:00.500Z » sinon.
+    api.messages.mockResolvedValue([
+      { id: "m2", role: "ASSISTANT", content: "Réponse", agent: "chef", createdAt: "2026-11-30T08:00:00.500Z" },
+      { id: "m1", role: "USER", content: "Question", agent: null, createdAt: "2026-11-30T08:00:00Z" },
+    ]);
+    await render(<ChatView />);
+
+    await click(container.querySelectorAll(".conversation")[0]);
+
+    expect([...container.querySelectorAll(".bubble")].map((b) => b.textContent)).toEqual(["Question", "Réponse"]);
+  });
+
+  it("l'échec du chargement d'une discussion quittée ne s'affiche pas dans celle ouverte ensuite", async () => {
+    let fail: (e: Error) => void = () => {};
+    api.messages.mockImplementation((id: string) =>
+      id === "c1" ? new Promise((_, reject) => (fail = reject)) : Promise.resolve([]),
+    );
+    await render(<ChatView />);
+    await click(container.querySelectorAll(".conversation")[0]);
+
+    await click(container.querySelectorAll(".conversation")[1]);
+    await act(async () => fail(new Error("Discussion Révisions illisible")));
+
+    expect(container.querySelector("li.active")?.textContent).toContain("Stage");
+    expect(container.textContent).not.toContain("Discussion Révisions illisible");
+  });
+
   it("ne supprime une discussion qu'après la confirmation de l'utilisateur", async () => {
     api.deleteConversation.mockResolvedValue(undefined);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);

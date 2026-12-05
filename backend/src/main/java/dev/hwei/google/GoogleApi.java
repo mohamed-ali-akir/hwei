@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -82,7 +83,7 @@ public class GoogleApi {
     }
 
     private JsonNode execute(Function<String, String> call, boolean idempotent) {
-        return parse(run(call, idempotent));
+        return parse(run(call, idempotent), idempotent);
     }
 
     /**
@@ -141,7 +142,22 @@ public class GoogleApi {
         }
     }
 
-    private JsonNode parse(String body) {
-        return body == null || body.isBlank() ? json.createObjectNode() : json.readTree(body);
+    /**
+     * Un corps qui n'est pas du JSON (page HTML d'un proxy, réponse tronquée) devient une erreur Google lisible.
+     * Pour une écriture (envoi de mail, création), Google a pu l'exécuter avant que la réponse ne soit abîmée :
+     * le message invite à vérifier, pas à recommencer, pour ne pas envoyer ou créer deux fois.
+     */
+    private JsonNode parse(String body, boolean idempotent) {
+        if (body == null || body.isBlank()) {
+            return json.createObjectNode();
+        }
+        try {
+            return json.readTree(body);
+        } catch (JacksonException e) {
+            log.warn("Réponse Google illisible : {}", Logs.body(body));
+            throw new GoogleApiException(idempotent
+                    ? "Google a renvoyé une réponse illisible, réessaie dans un instant"
+                    : "Google a renvoyé une réponse illisible : l'envoi a peut-être eu lieu, vérifie avant de recommencer", 0);
+        }
     }
 }
