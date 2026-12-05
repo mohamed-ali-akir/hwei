@@ -100,12 +100,12 @@ class GmailClientTest {
                 + "HTTP/1.1 200 OK\r\n\r\n{pas du json\r\n"
                 + "--b-1--\r\n";
 
-        var found = GmailClient.parseBatch(MediaType.parseMediaType("multipart/mixed; boundary=\"b-1\""), body,
+        var found = GoogleGmailClient.parseBatch(MediaType.parseMediaType("multipart/mixed; boundary=\"b-1\""), body,
                 Set.of("m1", "m2", "m3"), json);
 
         assertThat(found).containsOnlyKeys("m1");
         assertThat(found.get("m1").path("snippet").asString()).isEqualTo("Réunion");
-        assertThat(GmailClient.parseBatch(MediaType.parseMediaType("multipart/mixed"), body, Set.of("m1"), json))
+        assertThat(GoogleGmailClient.parseBatch(MediaType.parseMediaType("multipart/mixed"), body, Set.of("m1"), json))
                 .isEmpty();
     }
 }
