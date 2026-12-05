@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -28,7 +29,9 @@ class AiConfig {
 
     private static final Logger log = LoggerFactory.getLogger(AiConfig.class);
 
+    /** En mode démo, le moteur vient de DemoAiConfig : Ollama s'il répond, sinon des réponses simulées, jamais Claude. */
     @Bean
+    @Profile("!demo")
     AgentRunner agentRunner(HweiProperties properties, UsageService usage, JsonMapper json) {
         HweiProperties.Ai ai = properties.ai();
         if (ai.usesOllama()) {
