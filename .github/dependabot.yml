@@ -34,3 +34,9 @@ updates:
     directory: /
     schedule:
       interval: monthly
+
+  # Images de base du backend (démo locale : docker-compose.demo.yml)
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: monthly

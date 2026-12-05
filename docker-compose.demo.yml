@@ -1,0 +1,49 @@
+# Démo locale de Hwei, en une commande :  docker compose -f docker-compose.demo.yml up --build
+# Agenda et mails fictifs, aucun compte Google, aucun envoi réel, IA locale (Ollama) si elle répond,
+# sinon réponses simulées. Données remises à zéro à chaque démarrage et toutes les heures.
+# Tout n'écoute que sur 127.0.0.1 : ce n'est pas une démo publique.
+name: hwei-demo
+
+services:
+  postgres:
+    # Même image épinglée que docker-compose.yml.
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      # Le backend refuse de démarrer en mode démo sur une base d'un autre nom (elle est vidée régulièrement).
+      POSTGRES_DB: hwei_demo
+      POSTGRES_USER: hwei
+      # Base jetable, jamais publiée hors du réseau Docker de la démo.
+      POSTGRES_PASSWORD: demo
+    # Données en mémoire : rien n'est conservé d'un lancement à l'autre.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hwei -d hwei_demo"]
+      interval: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      HWEI_DB_URL: jdbc:postgresql://postgres:5432/hwei_demo
+      HWEI_DB_USER: hwei
+      HWEI_DB_PASSWORD: demo
+      # Jeton public de la démo locale (à coller dans les réglages de l'appli PC ou dans Swagger UI).
+      HWEI_API_TOKEN: ${HWEI_DEMO_TOKEN:-demo-demo-demo-demo-demo-demo-demo-demo}
+      # Dans le conteneur, le serveur écoute sur toutes ses interfaces ; le port n'est publié que sur 127.0.0.1.
+      HWEI_BIND_ADDRESS: 0.0.0.0
+      HWEI_API_DOCS: "true"
+      HWEI_AI_PROVIDER: ollama
+      # Ollama de la machine hôte, s'il tourne (OLLAMA_HOST=0.0.0.0 pour qu'un conteneur l'atteigne).
+      HWEI_OLLAMA_URL: ${HWEI_DEMO_OLLAMA_URL:-http://host.docker.internal:11434}
+      HWEI_OLLAMA_MODEL: ${HWEI_OLLAMA_MODEL:-qwen3.5:4b}
+      HWEI_DEMO_RESET_INTERVAL: PT1H
+      TZ: Europe/Paris
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${HWEI_DEMO_PORT:-8080}:8080"
