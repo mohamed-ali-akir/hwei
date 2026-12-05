@@ -158,6 +158,7 @@ Les agents sont testés contre un **faux serveur Anthropic** et un **faux Google
 - Contenus externes (mails, agenda, brief) présentés au modèle comme **données non fiables** ; après leur lecture, mémoire et tâches passent aussi par une confirmation ; en-têtes MIME protégés contre l'injection.
 - Le backend ne touche jamais au PC : l'appli revérifie chaque action (projets et profils contre sa **liste blanche locale**, pages limitées à `http` et `https`), lance les programmes **sans shell** avec des arguments en liste (seul un script `.cmd` ou `.bat`, comme `code`, passe par `cmd.exe`, avec les arguments échappés par Rust) et ouvre les pages dans le navigateur par défaut. Hors action confirmée, l'interface ne peut faire ouvrir que la page de connexion Google.
 - Jeton Google chiffré en AES-256-GCM ; jeton de l'appli dans le coffre d'identifiants du système, joint aux requêtes par la partie Rust et jamais rendu à l'interface.
+- Audit OWASP Top 10 (2025) assisté par IA : [docs/OWASP.md](docs/OWASP.md), revue IA sur chaque PR.
 
 ## Limites connues
 
