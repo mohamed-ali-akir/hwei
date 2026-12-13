@@ -74,10 +74,9 @@ public class AnthropicAgentRunner implements AgentRunner, AutoCloseable {
     public String run(AgentDefinition agent, List<Turn> history, String input, ToolContext context) {
         List<MessageParam> messages = new ArrayList<>();
         for (Turn turn : Transcript.normalize(history, input)) {
-            messages.add(MessageParam.builder()
-                    .role(turn.role() == Turn.Role.USER ? MessageParam.Role.USER : MessageParam.Role.ASSISTANT)
-                    .content(turn.text())
-                    .build());
+            messages.add(turn.role() == Turn.Role.USER
+                    ? MessageParam.ofUser(turn.text())
+                    : MessageParam.ofAssistant(turn.text()));
         }
         Map<String, AgentTool> toolsByName = agent.tools().stream()
                 .collect(Collectors.toMap(AgentTool::name, Function.identity()));
@@ -159,7 +158,7 @@ public class AnthropicAgentRunner implements AgentRunner, AutoCloseable {
             }
             results.add(ContentBlockParam.ofToolResult(result.build()));
         }
-        return MessageParam.builder().role(MessageParam.Role.USER).contentOfBlockParams(results).build();
+        return MessageParam.ofUserOfContentBlockParams(results);
     }
 
     private void recordUsage(AgentDefinition agent, ToolContext context, Message response) {
