@@ -7,7 +7,7 @@ name: hwei-demo
 services:
   postgres:
     # Même image épinglée que docker-compose.yml.
-    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       # Le backend refuse de démarrer en mode démo sur une base d'un autre nom (elle est vidée régulièrement).
       POSTGRES_DB: hwei_demo
